@@ -26,6 +26,15 @@ interface RawSchema {
   aliases: Map<string, string>
   entitySets: { name: string; type: string }[]
   version: string
+  /** Aggregation.ApplySupported found anywhere; `null`: not announced */
+  applySupported: boolean | null
+}
+
+const AGGREGATION = 'Org.OData.Aggregation.V1'
+
+/** The term, under its namespace and under every alias the document gives it. */
+function applyTerms(aliases: Iterable<string>): Set<string> {
+  return new Set([AGGREGATION, ...aliases].map((prefix) => `${prefix}.ApplySupported`))
 }
 
 export function parseMetadata(body: string): ServiceModel {
@@ -42,6 +51,15 @@ function readXml(xml: string): RawSchema {
     throw new Error('$metadata is neither CSDL JSON nor well-formed CSDL XML')
   }
   const raw = emptySchema(doc.documentElement.getAttribute('Version') ?? '4.0')
+
+  // The term may be used under an alias the edmx:Reference gives the vocabulary.
+  const aggregationAliases = byLocalName(doc, 'Include')
+    .filter((i) => i.getAttribute('Namespace') === AGGREGATION && i.getAttribute('Alias'))
+    .map((i) => i.getAttribute('Alias')!)
+  const terms = applyTerms(aggregationAliases)
+  if (byLocalName(doc, 'Annotation').some((a) => terms.has(a.getAttribute('Term') ?? ''))) {
+    raw.applySupported = true
+  }
 
   // Namespaces differ between 4.0 and 4.01 and between vendors; the local
   // names are what CSDL defines.
@@ -98,6 +116,20 @@ type JsonObject = Record<string, unknown>
 function readJson(doc: JsonObject): RawSchema {
   const raw = emptySchema(String(doc.$Version ?? '4.01'))
   const containerName = typeof doc.$EntityContainer === 'string' ? doc.$EntityContainer : ''
+
+  const aggregationAliases: string[] = []
+  if (isObject(doc.$Reference)) {
+    for (const ref of Object.values(doc.$Reference)) {
+      const includes = isObject(ref) && Array.isArray(ref.$Include) ? ref.$Include : []
+      for (const inc of includes) {
+        if (isObject(inc) && inc.$Namespace === AGGREGATION && typeof inc.$Alias === 'string') {
+          aggregationAliases.push(inc.$Alias)
+        }
+      }
+    }
+  }
+  const terms = [...applyTerms(aggregationAliases)].map((t) => `@${t}`)
+  if (hasAnnotation(doc, terms)) raw.applySupported = true
 
   for (const [ns, value] of Object.entries(doc)) {
     if (ns.startsWith('$') || !isObject(value)) continue
@@ -159,6 +191,15 @@ function jsonType(member: JsonObject): string {
   return member.$Collection === true ? `Collection(${type})` : type
 }
 
+/** An annotation key (`@Term`, also `@Term#Qualifier`) anywhere in the document. */
+function hasAnnotation(value: unknown, terms: string[]): boolean {
+  if (Array.isArray(value)) return value.some((v) => hasAnnotation(v, terms))
+  if (!isObject(value)) return false
+  return Object.entries(value).some(
+    ([k, v]) => terms.some((t) => k === t || k.startsWith(`${t}#`) || k.endsWith(t)) || hasAnnotation(v, terms),
+  )
+}
+
 function isObject(value: unknown): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -173,6 +214,7 @@ function emptySchema(version: string): RawSchema {
     aliases: new Map(),
     entitySets: [],
     version,
+    applySupported: null,
   }
 }
 
@@ -237,5 +279,5 @@ function resolve(raw: RawSchema): ServiceModel {
     const t = typeModel(name)
     if (t) entityTypes.set(name, t)
   }
-  return { version: raw.version, entitySets, entityTypes }
+  return { version: raw.version, entitySets, entityTypes, applySupported: raw.applySupported }
 }

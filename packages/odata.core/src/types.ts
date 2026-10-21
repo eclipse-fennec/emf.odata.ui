@@ -48,6 +48,12 @@ export interface ServiceModel {
   readonly entitySets: readonly EntitySetModel[]
   /** Every entity type by qualified name — the targets of navigation properties */
   readonly entityTypes: ReadonlyMap<string, EntityTypeModel>
+  /**
+   * Whether `$metadata` announces `$apply` (`Aggregation.ApplySupported`).
+   * `null`: it says nothing — many servers that can aggregate don't announce
+   * it, so the client probes (`ODataClient.probeApply`).
+   */
+  readonly applySupported: boolean | null
 }
 
 /**
@@ -82,6 +88,31 @@ export interface OrderBy {
   descending: boolean
 }
 
+export type AggregateMethod = 'sum' | 'average' | 'min' | 'max' | 'countdistinct'
+
+/** `price with sum as Total` */
+export interface Aggregate {
+  /** A property path, as in `$filter` */
+  property: string
+  method: AggregateMethod
+  /** The name of the result column */
+  alias: string
+}
+
+/**
+ * `$apply=groupby((by…),aggregate(…))`. Without `by` the whole set is one
+ * group; without aggregates a grouping is a distinct list of its values.
+ */
+export interface Grouping {
+  by: string[]
+  aggregates: Aggregate[]
+  /** `$count as <countAlias>` — the number of rows per group */
+  count: boolean
+}
+
+/** The alias of the per-group row count */
+export const GROUP_COUNT_ALIAS = 'Anzahl'
+
 /** One `$expand` item, with its own `$select` (empty: all properties). */
 export interface ExpandItem {
   navigation: string
@@ -103,6 +134,8 @@ export interface QueryState {
   orderBy: OrderBy[]
   /** Related entities to load along, `$expand` */
   expand: ExpandItem[]
+  /** Aggregation via `$apply`; `null`: rows as they are */
+  group: Grouping | null
   /** `null` leaves paging to the server */
   top: number | null
   skip: number
@@ -149,6 +182,15 @@ export interface ODataClient {
    * `$orderby` can name. Cycles are not followed.
    */
   propertyPaths(model: ServiceModel, type: EntityTypeModel, depth?: number): PropertyPath[]
+  /**
+   * Whether the entity set answers `$apply`, found out by asking it for its
+   * row count that way. For services whose `$metadata` says nothing.
+   */
+  probeApply(serviceRoot: string, entitySet: string): Promise<boolean>
+  /** The aggregation methods a property allows — sums and means only on numbers */
+  aggregateMethods(property: PropertyModel): AggregateMethod[]
+  /** The result columns a grouping adds: aggregate aliases, then the count */
+  groupAliases(group: Grouping): string[]
 }
 
 export const ODATA_CLIENT = 'odata.client'

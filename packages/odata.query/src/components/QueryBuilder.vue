@@ -9,14 +9,17 @@
  */
 import { computed } from 'vue'
 import type {
+  AggregateMethod,
   EntitySetModel,
   FilterOperator,
   NavigationModel,
+  ODataClient,
   PropertyModel,
   PropertyPath,
   QueryState,
   ServiceModel,
 } from '../../../odata.core/src/types'
+import type { ApplySupport } from '../types'
 
 const query = defineModel<QueryState>({ required: true })
 const props = defineProps<{
@@ -24,6 +27,8 @@ const props = defineProps<{
   model: ServiceModel
   /** Comparable paths from the set's type, see `ODataClient.propertyPaths` */
   paths: PropertyPath[]
+  client: ODataClient
+  apply: ApplySupport
   running: boolean
 }>()
 const emit = defineEmits<{ run: [] }>()
@@ -147,8 +152,9 @@ function onFilterProperty(index: number) {
 }
 
 function addOrder() {
-  const first = props.paths.find((p) => !query.value.orderBy.some((o) => o.property === p.path))
-  if (first) query.value.orderBy.push({ property: first.path, descending: false })
+  const candidates = orderGroups.value.flatMap((g) => g.paths.map((p) => p.path))
+  const first = candidates.find((path) => !query.value.orderBy.some((o) => o.property === path))
+  if (first) query.value.orderBy.push({ property: first, descending: false })
 }
 
 /* ----------------------------------------------------------------- expand */
@@ -175,6 +181,75 @@ function toggleExpandSelect(nav: NavigationModel, name: string) {
   else item.select.push(name)
 }
 
+/* --------------------------------------------------------------- grouping */
+
+const METHOD_LABELS: Record<AggregateMethod, string> = {
+  sum: 'Summe',
+  average: 'Mittelwert',
+  min: 'Minimum',
+  max: 'Maximum',
+  countdistinct: 'verschiedene',
+}
+
+const group = computed(() => query.value.group)
+const aliases = computed(() => (group.value ? props.client.groupAliases(group.value) : []))
+
+/** Sort targets: with a grouping only what survives it — grouped paths and result columns. */
+const orderGroups = computed(() =>
+  group.value
+    ? [
+        { label: 'gruppiert', paths: group.value.by.map((path) => ({ path })) },
+        { label: 'berechnet', paths: aliases.value.map((path) => ({ path })) },
+      ].filter((g) => g.paths.length > 0)
+    : pathGroups.value,
+)
+
+function startGrouping() {
+  query.value.group = { by: [], aggregates: [], count: true }
+  // Sorting by a column that is about to vanish would only fail.
+  query.value.orderBy = []
+}
+
+function stopGrouping() {
+  query.value.group = null
+  query.value.orderBy = []
+}
+
+function addGroupBy(event: Event) {
+  const path = inputValue(event)
+  if (path && group.value && !group.value.by.includes(path)) group.value.by.push(path)
+  ;(event.target as HTMLSelectElement).value = ''
+}
+
+function methodsFor(path: string): AggregateMethod[] {
+  const p = propertyOf(path)
+  return p ? props.client.aggregateMethods(p) : []
+}
+
+/** `sum_price`, `max_Category_Name` — a valid alias the user may overwrite. */
+function autoAlias(method: AggregateMethod, path: string): string {
+  return `${method}_${path.replace(/\//g, '_')}`
+}
+
+function addAggregate() {
+  // A number is the likeliest thing to sum up; any property will do otherwise.
+  const first = props.paths.find((p) => methodsFor(p.path).includes('sum')) ?? props.paths[0]
+  if (!first || !group.value) return
+  const method = methodsFor(first.path)[0]
+  group.value.aggregates.push({ property: first.path, method, alias: autoAlias(method, first.path) })
+}
+
+/** Change property or method; an alias still the automatic one follows along. */
+function changeAggregate(index: number, change: { property?: string; method?: AggregateMethod }) {
+  const a = group.value?.aggregates[index]
+  if (!a) return
+  const wasAuto = a.alias === autoAlias(a.method, a.property)
+  if (change.property) a.property = change.property
+  if (change.method) a.method = change.method
+  if (!methodsFor(a.property).includes(a.method)) a.method = methodsFor(a.property)[0]
+  if (wasAuto) a.alias = autoAlias(a.method, a.property)
+}
+
 /* ------------------------------------------------------------------ paging */
 
 const topModel = computed({
@@ -194,7 +269,7 @@ function submit() {
 
 <template>
   <form class="oq-builder" @submit.prevent="submit()">
-    <fieldset class="oq-field">
+    <fieldset v-if="!group" class="oq-field">
       <legend>
         Spalten <span class="oq-muted">($select — leer heißt alle)</span>
       </legend>
@@ -212,7 +287,7 @@ function submit() {
       </div>
     </fieldset>
 
-    <fieldset v-if="navigations.length > 0" class="oq-field">
+    <fieldset v-if="navigations.length > 0 && !group" class="oq-field">
       <legend>Verknüpfte Daten <span class="oq-muted">($expand)</span></legend>
       <div class="oq-chips">
         <label
@@ -246,6 +321,70 @@ function submit() {
             </label>
           </div>
         </div>
+      </template>
+    </fieldset>
+
+    <fieldset v-if="apply !== 'no'" class="oq-field">
+      <legend>
+        Gruppieren <span class="oq-muted">($apply)</span>
+        <span v-if="apply === 'checking'" class="oq-muted">— wird beim Dienst geprüft…</span>
+      </legend>
+      <div v-if="!group" class="oq-row">
+        <button type="button" class="oq-button" :disabled="apply !== 'yes'" @click="startGrouping()">
+          + Gruppierung
+        </button>
+        <span class="oq-muted">Zählen, summieren, eindeutige Werte — der Dienst rechnet.</span>
+      </div>
+      <template v-else>
+        <div class="oq-row">
+          <span class="oq-label">nach</span>
+          <span v-for="(path, i) in group.by" :key="path" class="oq-chip oq-chip--on">
+            {{ path }}
+            <button type="button" class="oq-chip__remove" title="Entfernen" @click="group.by.splice(i, 1)">×</button>
+          </span>
+          <select class="oq-input oq-input--narrow" @change="addGroupBy">
+            <option value="">+ Spalte…</option>
+            <optgroup v-for="g in pathGroups" :key="g.label" :label="g.label">
+              <option v-for="p in g.paths" :key="p.path" :value="p.path" :disabled="group.by.includes(p.path)">
+                {{ p.path }}
+              </option>
+            </optgroup>
+          </select>
+          <span v-if="group.by.length === 0" class="oq-muted">ohne: alles ist eine Gruppe</span>
+        </div>
+        <div v-for="(a, i) in group.aggregates" :key="i" class="oq-row">
+          <select
+            :value="a.method"
+            class="oq-input oq-input--narrow"
+            @change="changeAggregate(i, { method: inputValue($event) as AggregateMethod })"
+          >
+            <option v-for="m in methodsFor(a.property)" :key="m" :value="m">{{ METHOD_LABELS[m] }}</option>
+          </select>
+          <span class="oq-muted">von</span>
+          <select :value="a.property" class="oq-input" @change="changeAggregate(i, { property: inputValue($event) })">
+            <optgroup v-for="g in pathGroups" :key="g.label" :label="g.label">
+              <option v-for="p in g.paths" :key="p.path" :value="p.path">{{ p.path }}</option>
+            </optgroup>
+          </select>
+          <span class="oq-muted">als</span>
+          <input v-model="a.alias" class="oq-input oq-input--alias" spellcheck="false" />
+          <button
+            type="button"
+            class="oq-button oq-button--icon"
+            title="Entfernen"
+            @click="group.aggregates.splice(i, 1)"
+          >
+            ×
+          </button>
+        </div>
+        <div class="oq-row">
+          <button type="button" class="oq-button" @click="addAggregate()">+ Aggregat</button>
+          <label class="oq-check"><input v-model="group.count" type="checkbox" /> Anzahl je Gruppe</label>
+          <button type="button" class="oq-button oq-run" @click="stopGrouping()">Gruppierung entfernen</button>
+        </div>
+        <p class="oq-muted oq-note">
+          Die Filter unten wählen die Zeilen vor dem Gruppieren aus. Spalten und verknüpfte Daten entfallen.
+        </p>
       </template>
     </fieldset>
 
@@ -307,7 +446,7 @@ function submit() {
       <legend>Sortierung <span class="oq-muted">($orderby)</span></legend>
       <div v-for="(o, i) in query.orderBy" :key="i" class="oq-row">
         <select v-model="o.property" class="oq-input">
-          <optgroup v-for="g in pathGroups" :key="g.label" :label="g.label">
+          <optgroup v-for="g in orderGroups" :key="g.label" :label="g.label">
             <option v-for="p in g.paths" :key="p.path" :value="p.path">{{ p.path }}</option>
           </optgroup>
         </select>
@@ -320,7 +459,12 @@ function submit() {
         </button>
       </div>
       <div class="oq-row">
-        <button type="button" class="oq-button" :disabled="paths.length === 0" @click="addOrder()">
+        <button
+          type="button"
+          class="oq-button"
+          :disabled="orderGroups.every((g) => g.paths.length === 0)"
+          @click="addOrder()"
+        >
           + Sortierung
         </button>
       </div>

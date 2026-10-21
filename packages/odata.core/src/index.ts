@@ -12,10 +12,12 @@ import { ODATA_CLIENT } from './types'
 export { client, ODataRequestError } from './client'
 export { parseMetadata } from './metadata'
 export {
+  aggregateMethods,
   buildUrl,
   completeQuery,
   emptyQuery,
   filterExpression,
+  groupAliases,
   literal,
   normalizeServiceRoot,
   propertyPaths,

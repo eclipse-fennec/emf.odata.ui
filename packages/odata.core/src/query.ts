@@ -5,14 +5,17 @@
  * Values are encoded per the Edm type of their property, so a user typing
  * `O'Brien` or `2024-01-31` gets a valid literal rather than a 400.
  */
-import type {
-  EntitySetModel,
-  EntityTypeModel,
-  FilterCondition,
-  PropertyModel,
-  PropertyPath,
-  QueryState,
-  ServiceModel,
+import {
+  GROUP_COUNT_ALIAS,
+  type AggregateMethod,
+  type EntitySetModel,
+  type EntityTypeModel,
+  type FilterCondition,
+  type Grouping,
+  type PropertyModel,
+  type PropertyPath,
+  type QueryState,
+  type ServiceModel,
 } from './types'
 
 /** A value that does not fit the type of its property. */
@@ -35,6 +38,7 @@ export function emptyQuery(entitySet: string): QueryState {
     rawFilter: '',
     orderBy: [],
     expand: [],
+    group: null,
     top: 50,
     skip: 0,
     count: true,
@@ -59,21 +63,38 @@ export function buildUrl(serviceRoot: string, model: ServiceModel, state: QueryS
   if (!set) throw new QueryError(`Unbekanntes Entity-Set „${state.entitySet}“`)
 
   const options: [string, string][] = []
-  if (state.select.length > 0) options.push(['$select', state.select.join(',')])
-
   const filter = filterExpression(model, set, state)
-  if (filter) options.push(['$filter', filter])
+  const group = state.group
+
+  if (group) {
+    /*
+     * Aggregated rows have no $select or $expand. The filter goes into the
+     * pipeline before the grouping: as $filter it would be applied to the
+     * aggregated result, where the properties it names are gone.
+     */
+    options.push(['$apply', applyOption(model, set.entityType, group, filter)])
+  } else {
+    if (state.select.length > 0) options.push(['$select', state.select.join(',')])
+    if (filter) options.push(['$filter', filter])
+  }
 
   if (state.orderBy.length > 0) {
+    // After a grouping only the grouped paths and the aliases are left to sort by.
+    const aliases = new Set(group ? groupAliases(group) : [])
     const order = state.orderBy.map((o) => {
-      const p = resolvePath(model, set.entityType, o.property)
-      return o.descending ? `${p.name} desc` : p.name
+      if (group && !aliases.has(o.property) && !group.by.includes(o.property)) {
+        throw new QueryError(`Nach „${o.property}“ lässt sich nicht sortieren — es ist weder gruppiert noch berechnet`)
+      }
+      const name = aliases.has(o.property) ? o.property : resolvePath(model, set.entityType, o.property).name
+      return o.descending ? `${name} desc` : name
     })
     options.push(['$orderby', order.join(',')])
   }
 
-  const expand = expandOption(model, set.entityType, state)
-  if (expand) options.push(['$expand', expand])
+  if (!group) {
+    const expand = expandOption(model, set.entityType, state)
+    if (expand) options.push(['$expand', expand])
+  }
   if (state.top !== null) {
     if (!Number.isInteger(state.top) || state.top < 0) throw new QueryError('$top muss eine ganze Zahl ≥ 0 sein')
     options.push(['$top', String(state.top)])
@@ -159,6 +180,53 @@ export function propertyPaths(model: ServiceModel, type: EntityTypeModel, depth 
   }
   walk(type, [], new Set([type.name]))
   return out
+}
+
+const NUMERIC = new Set(['Edm.Byte', 'Edm.SByte', 'Edm.Int16', 'Edm.Int32', 'Edm.Int64', 'Edm.Decimal', 'Edm.Double', 'Edm.Single'])
+
+/** Which methods a property can be aggregated with: sums and means need numbers. */
+export function aggregateMethods(p: PropertyModel): AggregateMethod[] {
+  if (NUMERIC.has(p.type)) return ['sum', 'average', 'min', 'max', 'countdistinct']
+  if (p.type === 'Edm.Boolean' || p.enumMembers) return ['countdistinct']
+  return ['min', 'max', 'countdistinct']
+}
+
+/** The result columns a grouping adds, in order. */
+export function groupAliases(group: Grouping): string[] {
+  return [...group.aggregates.map((a) => a.alias), ...(group.count ? [GROUP_COUNT_ALIAS] : [])]
+}
+
+const ALIAS = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+/**
+ * `filter(…)/groupby((a,b/c),aggregate(x with sum as Total,$count as Anzahl))`.
+ * Without `by` only the aggregate; without aggregates a distinct grouping.
+ */
+function applyOption(model: ServiceModel, type: EntityTypeModel, group: Grouping, filter: string): string {
+  const aliases = groupAliases(group)
+  if (group.by.length === 0 && aliases.length === 0) {
+    throw new QueryError('Eine Gruppierung braucht mindestens eine Spalte oder ein Aggregat')
+  }
+  const seen = new Set<string>()
+  for (const alias of aliases) {
+    if (!ALIAS.test(alias)) throw new QueryError(`„${alias}“ taugt nicht als Spaltenname (Buchstaben, Ziffern, _)`)
+    if (seen.has(alias)) throw new QueryError(`Der Spaltenname „${alias}“ kommt doppelt vor`)
+    seen.add(alias)
+  }
+
+  const parts = group.aggregates.map((a) => {
+    const p = resolvePath(model, type, a.property)
+    if (!aggregateMethods(p).includes(a.method)) {
+      throw new QueryError(`${a.method} geht nicht auf „${a.property}“ (${p.type})`)
+    }
+    return `${p.name} with ${a.method} as ${a.alias}`
+  })
+  if (group.count) parts.push(`$count as ${GROUP_COUNT_ALIAS}`)
+  const aggregate = parts.length > 0 ? `aggregate(${parts.join(',')})` : ''
+
+  const by = group.by.map((path) => resolvePath(model, type, path).name)
+  const step = by.length > 0 ? `groupby((${by.join(',')})${aggregate ? `,${aggregate}` : ''})` : aggregate
+  return filter ? `filter(${filter})/${step}` : step
 }
 
 /** `Category($select=Name,Description),Orders` — one level, each with its own `$select`. */

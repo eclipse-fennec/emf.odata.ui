@@ -10,6 +10,13 @@ the result as a table, copy the query URL. Read-only by construction.
   `any`/`all` in the raw expression field.
 - **`$expand` with its own `$select`.** A to-one link spreads into columns
   (`Supplier/Country`), a to-many link shows its number of entries.
+- **Grouping via `$apply`.** Group by paths, aggregate (sum, mean, min, max,
+  distinct count) and count rows per group; the conditions go into the
+  pipeline as `filter(…)` *before* the grouping, sorting follows the grouped
+  paths and result columns. Offered only where the set answers `$apply`:
+  announced via `Aggregation.ApplySupported`, or found out with one probe
+  request per set (`$apply=aggregate($count as n)`) — Fennec OData can
+  aggregate but does not announce it.
 - **Inputs by type.** Date, date-time, time, number, yes/no and enum values get
   matching fields; a date-time without zone is taken as the browser's local
   time and sent as UTC.

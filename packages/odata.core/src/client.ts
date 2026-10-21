@@ -6,7 +6,15 @@
  * status 0, and the message says what that usually means.
  */
 import { parseMetadata } from './metadata'
-import { buildUrl, completeQuery, emptyQuery, normalizeServiceRoot, propertyPaths } from './query'
+import {
+  aggregateMethods,
+  buildUrl,
+  completeQuery,
+  emptyQuery,
+  groupAliases,
+  normalizeServiceRoot,
+  propertyPaths,
+} from './query'
 import type { ODataClient, ODataFailure, QueryResult, ServiceModel } from './types'
 
 export class ODataRequestError extends Error implements ODataFailure {
@@ -88,6 +96,23 @@ async function execute(url: string): Promise<QueryResult> {
   }
 }
 
+/**
+ * Asks the set for its row count via `$apply`. A server without aggregation
+ * answers 400 or 501; one with it, a single row. Anything else — no answer at
+ * all — counts as no.
+ */
+async function probeApply(serviceRoot: string, entitySet: string): Promise<boolean> {
+  const url = `${normalizeServiceRoot(serviceRoot)}/${encodeURIComponent(entitySet)}?$apply=aggregate($count as n)`
+  try {
+    const res = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (!res.ok) return false
+    const body = (await res.json()) as { value?: unknown }
+    return Array.isArray(body.value)
+  } catch {
+    return false
+  }
+}
+
 export const client: ODataClient = {
   normalizeServiceRoot,
   loadMetadata,
@@ -96,4 +121,7 @@ export const client: ODataClient = {
   emptyQuery,
   completeQuery,
   propertyPaths,
+  probeApply,
+  aggregateMethods,
+  groupAliases,
 }

@@ -18,3 +18,6 @@ export interface ODataWorkbenchService {
 }
 
 export const ODATA_WORKBENCH = 'odata.workbench'
+
+/** Whether an entity set can group: announced or probed yes, probed no, or still asking. */
+export type ApplySupport = 'yes' | 'no' | 'checking'

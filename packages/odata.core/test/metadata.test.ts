@@ -102,3 +102,39 @@ describe('parseMetadata — CSDL JSON', () => {
     ])
   })
 })
+
+describe('parseMetadata — $apply announcement', () => {
+  const xml = (annotation: string, include = '') => `<?xml version="1.0"?>
+<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:Reference Uri="x">${include}</edmx:Reference>
+  <edmx:DataServices>
+    <Schema Namespace="S" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <EntityContainer Name="C">${annotation}</EntityContainer>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>`
+
+  it('says nothing when nothing is announced', () => {
+    expect(parseMetadata(xml('')).applySupported).toBeNull()
+  })
+
+  it('finds the term under its namespace and under an alias', () => {
+    expect(parseMetadata(xml('<Annotation Term="Org.OData.Aggregation.V1.ApplySupported"/>')).applySupported).toBe(true)
+    const aliased = xml(
+      '<Annotation Term="Agg.ApplySupported"/>',
+      '<edmx:Include Namespace="Org.OData.Aggregation.V1" Alias="Agg"/>',
+    )
+    expect(parseMetadata(aliased).applySupported).toBe(true)
+    // An alias nobody declared is not the term.
+    expect(parseMetadata(xml('<Annotation Term="Agg.ApplySupported"/>')).applySupported).toBeNull()
+  })
+
+  it('finds it in CSDL JSON', () => {
+    const json = {
+      $Version: '4.01',
+      $Reference: { x: { $Include: [{ $Namespace: 'Org.OData.Aggregation.V1', $Alias: 'Aggregation' }] } },
+      S: { C: { $Kind: 'EntityContainer', '@Aggregation.ApplySupported': {} } },
+    }
+    expect(parseMetadata(JSON.stringify(json)).applySupported).toBe(true)
+  })
+})

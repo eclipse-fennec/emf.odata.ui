@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { buildUrl, completeQuery, emptyQuery, literal, normalizeServiceRoot, propertyPaths, QueryError } from '../src/query'
+import {
+  aggregateMethods,
+  buildUrl,
+  completeQuery,
+  emptyQuery,
+  literal,
+  normalizeServiceRoot,
+  propertyPaths,
+  QueryError,
+} from '../src/query'
 import type { EntityTypeModel, PropertyModel, ServiceModel } from '../src/types'
 
 const prop = (name: string, type: string, extra: Partial<PropertyModel> = {}): PropertyModel => ({
@@ -31,12 +40,14 @@ const person: EntityTypeModel = {
     prop('Born', 'Edm.Date'),
     prop('Gender', 'NS.Gender', { enumMembers: ['Male', 'Female'] }),
     prop('Emails', 'Collection(Edm.String)', { structured: true }),
+    prop('Salary', 'Edm.Decimal'),
   ],
 }
 
 const model: ServiceModel = {
   version: '4.01',
   entitySets: [{ name: 'People', entityType: person }],
+  applySupported: null,
   entityTypes: new Map([
     [person.name, person],
     [category.name, category],
@@ -134,6 +145,63 @@ describe('navigation', () => {
 
   it('completes a query from an older link', () => {
     expect(completeQuery({ entitySet: 'People', top: 5 })).toMatchObject({ entitySet: 'People', top: 5, expand: [] })
+  })
+})
+
+describe('$apply', () => {
+  const grouped = () => ({ ...emptyQuery('People'), top: null, count: false })
+
+  it('groups by paths, aggregates and counts', () => {
+    const q = grouped()
+    q.group = {
+      by: ['Category/Title', 'Gender'],
+      aggregates: [{ property: 'Salary', method: 'sum', alias: 'Total' }],
+      count: true,
+    }
+    expect(buildUrl('https://x', model, q)).toBe(
+      'https://x/People?$apply=groupby((Category/Title,Gender),aggregate(Salary%20with%20sum%20as%20Total,$count%20as%20Anzahl))',
+    )
+  })
+
+  it('moves the filter before the grouping and drops $select and $expand', () => {
+    const q = grouped()
+    q.select = ['Name']
+    q.expand = [{ navigation: 'Category', select: [] }]
+    q.filters = [{ property: 'Name', operator: 'startswith', value: 'A' }]
+    q.group = { by: ['Gender'], aggregates: [], count: true }
+    q.orderBy = [{ property: 'Anzahl', descending: true }]
+    expect(decodeURIComponent(buildUrl('https://x', model, q))).toBe(
+      "https://x/People?$apply=filter(startswith(Name,'A'))/groupby((Gender),aggregate($count as Anzahl))&$orderby=Anzahl desc",
+    )
+  })
+
+  it('aggregates the whole set without groupby, and lists distinct values without aggregates', () => {
+    const q = grouped()
+    q.group = { by: [], aggregates: [{ property: 'Salary', method: 'average', alias: 'Mean' }], count: false }
+    expect(decodeURIComponent(buildUrl('https://x', model, q))).toBe('https://x/People?$apply=aggregate(Salary with average as Mean)')
+    q.group = { by: ['Gender'], aggregates: [], count: false }
+    expect(decodeURIComponent(buildUrl('https://x', model, q))).toBe('https://x/People?$apply=groupby((Gender))')
+  })
+
+  it('refuses what cannot be computed or named', () => {
+    const q = grouped()
+    q.group = { by: [], aggregates: [], count: false }
+    expect(() => buildUrl('https://x', model, q)).toThrow(/mindestens/)
+    q.group = { by: [], aggregates: [{ property: 'Name', method: 'sum', alias: 'S' }], count: false }
+    expect(() => buildUrl('https://x', model, q)).toThrow(/sum geht nicht/)
+    q.group = { by: [], aggregates: [{ property: 'Salary', method: 'sum', alias: '1x' }], count: false }
+    expect(() => buildUrl('https://x', model, q)).toThrow(/Spaltenname/)
+    q.group = { by: [], aggregates: [{ property: 'Salary', method: 'sum', alias: 'Anzahl' }], count: true }
+    expect(() => buildUrl('https://x', model, q)).toThrow(/doppelt/)
+    q.group = { by: ['Gender'], aggregates: [], count: true }
+    q.orderBy = [{ property: 'Name', descending: false }]
+    expect(() => buildUrl('https://x', model, q)).toThrow(/weder gruppiert/)
+  })
+
+  it('offers sums only on numbers', () => {
+    expect(aggregateMethods(prop('P', 'Edm.Int32'))).toContain('sum')
+    expect(aggregateMethods(prop('P', 'Edm.String'))).toEqual(['min', 'max', 'countdistinct'])
+    expect(aggregateMethods(prop('P', 'Edm.Boolean'))).toEqual(['countdistinct'])
   })
 })
 

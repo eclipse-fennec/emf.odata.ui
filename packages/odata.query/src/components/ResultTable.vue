@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /** One page of results as a table, with paging above it. */
 import { computed } from 'vue'
-import type { EntitySetModel, ExpandItem, QueryResult, ServiceModel } from '../../../odata.core/src/types'
+import type { EntitySetModel, ExpandItem, Grouping, QueryResult, ServiceModel } from '../../../odata.core/src/types'
 
 const props = defineProps<{
   result: QueryResult
   entitySet: EntitySetModel
   select: string[]
   expand: ExpandItem[]
+  group: Grouping | null
   model: ServiceModel
   /** Rows before this page */
   offset: number
@@ -46,7 +47,26 @@ function present(rows: readonly Record<string, unknown>[]): Set<string> {
  * (`Category/Name`); a to-many link is one column with the number of
  * entries, the entries themselves on hover.
  */
+/** `category/name` in a grouped row is `{ category: { name } }`. */
+function atPath(row: Record<string, unknown>, path: string): unknown {
+  let value: unknown = row
+  for (const step of path.split('/')) {
+    value = value && typeof value === 'object' ? (value as Record<string, unknown>)[step] : undefined
+  }
+  return value
+}
+
 const columns = computed<Column[]>(() => {
+  // Aggregated rows: the grouped paths, then what was computed — and whatever else the server added.
+  if (props.group) {
+    const group = props.group
+    const named = [...group.by, ...group.aggregates.map((a) => a.alias)]
+    // 'Anzahl' is GROUP_COUNT_ALIAS of odata.core, restated — a value would copy core code in.
+    const keys = [...named, ...(group.count ? ['Anzahl'] : [])]
+    const extra = [...present(props.result.rows)].filter((k) => !keys.some((n) => n.split('/')[0] === k))
+    return [...keys, ...extra].map((k) => ({ key: k, text: (r) => cell(atPath(r, k)), title: (r) => cell(atPath(r, k)) }))
+  }
+
   const type = props.entitySet.entityType
   const expanded = new Set(props.expand.map((e) => e.navigation))
   const declared = type.properties.map((p) => p.name)

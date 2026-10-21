@@ -5,6 +5,7 @@
  */
 import { computed, onMounted, ref, shallowRef, toRaw, watch } from 'vue'
 import type { ODataClient, ODataFailure, QueryResult, QueryState, ServiceModel } from '../../../odata.core/src/types'
+import type { ApplySupport } from '../types'
 import QueryBuilder from './QueryBuilder.vue'
 import ResultTable from './ResultTable.vue'
 
@@ -33,6 +34,31 @@ const runError = ref<ODataFailure | null>(null)
 const setFilter = ref('')
 
 const entitySet = computed(() => model.value?.entitySets.find((s) => s.name === query.value?.entitySet) ?? null)
+/**
+ * Whether the set can group. `$metadata` rarely says so — Fennec OData can
+ * aggregate and does not announce it — so the set is asked once, cheaply,
+ * and the answer kept for as long as the service is open.
+ */
+const applyAnswers = ref(new Map<string, boolean>())
+const applySupport = computed<ApplySupport>(() => {
+  if (model.value?.applySupported) return 'yes'
+  const known = query.value ? applyAnswers.value.get(query.value.entitySet) : undefined
+  return known === undefined ? 'checking' : known ? 'yes' : 'no'
+})
+
+async function probeApply(set: string) {
+  const root = serviceRoot.value
+  if (!root || model.value?.applySupported || applyAnswers.value.has(set)) return
+  const supported = await props.client.probeApply(root, set)
+  // The service may have changed meanwhile; an answer for another one is no answer.
+  if (serviceRoot.value === root) applyAnswers.value = new Map(applyAnswers.value).set(set, supported)
+}
+
+watch(
+  () => query.value?.entitySet,
+  (set) => set && void probeApply(set),
+)
+
 /** What filter and sort can name: the set's own properties and those behind its to-one links. */
 const paths = computed(() =>
   model.value && entitySet.value ? props.client.propertyPaths(model.value, entitySet.value.entityType) : [],
@@ -61,6 +87,7 @@ async function loadService(initial?: QueryState) {
   model.value = null
   query.value = null
   result.value = null
+  applyAnswers.value = new Map()
   try {
     model.value = await props.client.loadMetadata(root)
     serviceRoot.value = root
@@ -237,6 +264,8 @@ onMounted(() => {
           :entity-set="entitySet"
           :model="model"
           :paths="paths"
+          :client="client"
+          :apply="applySupport"
           :running="running"
           @run="run()"
         />
@@ -259,6 +288,7 @@ onMounted(() => {
           :entity-set="entitySet"
           :select="query.select"
           :expand="query.expand"
+          :group="query.group"
           :model="model"
           :offset="offset"
           :has-previous="pages.length > 1"
