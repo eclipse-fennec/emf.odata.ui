@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allLayout, focusLayout } from '../src/layout'
+import { focusLayout, overviewLayout } from '../src/layout'
 import type { EntityTypeModel, ServiceModel } from '../../odata.core/src/types'
 
 const prop = (name: string, type = 'Edm.String') => ({ name, type, nullable: true, structured: false })
@@ -62,11 +62,22 @@ describe('focusLayout', () => {
   })
 })
 
-describe('allLayout', () => {
-  it('places every type, those with a set first', () => {
-    const { nodes, capped } = allLayout(model)
+describe('overviewLayout', () => {
+  const { nodes, edges, capped } = overviewLayout(model)
+  const index = (id: string) => nodes.findIndex((n) => n.id === id)
+
+  it('places every type as a compact box, links without labels', () => {
     expect(nodes).toHaveLength(5)
-    expect(nodes.slice(0, 2).map((n) => n.id).sort()).toEqual(['NS.Category', 'NS.Product'])
+    expect(nodes.every((n) => n.data.compact)).toBe(true)
+    expect(edges.every((e) => e.label === '')).toBe(true)
     expect(capped).toBe(false)
+  })
+
+  it('starts with the best-connected type and keeps neighbours close, unlinked in a block below', () => {
+    expect(nodes[0].id).toBe('NS.Product')
+    expect(index('NS.Lonely')).toBe(4)
+    const lowestLinked = Math.max(...nodes.slice(0, 4).map((n) => n.position.y))
+    expect(nodes[4].position.y).toBeGreaterThan(lowestLinked)
+    expect(nodes[0].data.propertyCount).toBe(3)
   })
 })

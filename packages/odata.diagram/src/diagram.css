@@ -70,6 +70,8 @@
 .oqd-node__field-type { color: var(--oqd-muted); font-size: 10px; }
 .oqd-node__key { font-size: 9px; }
 .oqd-node__more { color: var(--oqd-muted); font-style: italic; }
+.oqd-node--compact { min-width: 0; width: 210px; }
+.oqd-node__counts { color: var(--oqd-muted); text-align: center; border-radius: 0 0 3px 3px; }
 .oqd-node__link-icon { font-size: 9px; color: var(--oqd-link); }
 
 /* Links: Gene's reference colour; to-many dashed, to-one solid */

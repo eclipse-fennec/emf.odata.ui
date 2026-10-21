@@ -3,9 +3,10 @@
  * The entity types of a service and their links, drawn with Vue Flow — the
  * library Gene's atlas diagram uses, in the same version.
  *
- * Starts on one type (the host's current one) with its neighbours; a click on
- * a box moves the focus there, a click on one of its sets asks the host to
- * open that set in the query. "Ganzes Modell" shows everything at once.
+ * Without a type to start on it shows the overview: every type as a compact
+ * box, linked ones near each other. A click on a box shows that type with
+ * its fields and neighbours; a click on one of its sets asks the host to open
+ * that set in the query.
  */
 import { computed, markRaw, nextTick, provide, ref, watch } from 'vue'
 import { VueFlow, useVueFlow, MarkerType, type Edge, type Node, type NodeMouseEvent } from '@vue-flow/core'
@@ -14,7 +15,7 @@ import { Controls } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
 import type { ServiceModel } from '../../odata.core/src/types'
 import EntityTypeNode from './EntityTypeNode.vue'
-import { allLayout, focusLayout, MAX_ALL, OPEN_SET, shortName } from './layout'
+import { focusLayout, MAX_OVERVIEW, OPEN_SET, overviewLayout, shortName } from './layout'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
@@ -23,7 +24,7 @@ import './diagram.css'
 
 const props = defineProps<{
   model: ServiceModel
-  /** Qualified entity type to start on */
+  /** Qualified entity type to start on; without one, the overview */
   focus?: string | null
 }>()
 const emit = defineEmits<{
@@ -39,10 +40,11 @@ const { fitView } = useVueFlow(flowId)
 const nodeTypes = { entityType: markRaw(EntityTypeNode) }
 
 const types = computed(() => [...props.model.entityTypes.keys()].sort((a, b) => shortName(a).localeCompare(shortName(b))))
-const firstWithSet = computed(() => props.model.entitySets[0]?.entityType.name ?? types.value[0] ?? null)
+/** Where "Typ mit Nachbarn" starts without a given type: the best-connected one, first in the overview. */
+const central = computed(() => overviewLayout(props.model).nodes[0]?.id ?? types.value[0] ?? null)
 
-const mode = ref<'focus' | 'all'>('focus')
-const current = ref<string | null>(props.focus ?? firstWithSet.value)
+const mode = ref<'focus' | 'overview'>(props.focus ? 'focus' : 'overview')
+const current = ref<string | null>(props.focus ?? central.value)
 watch(
   () => props.focus,
   (f) => {
@@ -51,7 +53,7 @@ watch(
 )
 
 const layout = computed(() => {
-  if (mode.value === 'all') return allLayout(props.model)
+  if (mode.value === 'overview') return overviewLayout(props.model)
   return current.value ? { ...focusLayout(props.model, current.value), capped: false } : { nodes: [], edges: [], capped: false }
 })
 
@@ -90,12 +92,12 @@ function onNodeClick(event: NodeMouseEvent) {
         </select>
       </label>
       <span class="oqd__toggle" role="group" aria-label="Ausschnitt">
-        <button :class="{ 'oqd__on': mode === 'focus' }" @click="mode = 'focus'">mit Nachbarn</button>
-        <button :class="{ 'oqd__on': mode === 'all' }" @click="mode = 'all'">ganzes Modell ({{ model.entityTypes.size }})</button>
+        <button :class="{ 'oqd__on': mode === 'overview' }" @click="mode = 'overview'">Überblick ({{ model.entityTypes.size }})</button>
+        <button :class="{ 'oqd__on': mode === 'focus' }" @click="mode = 'focus'">Typ mit Nachbarn</button>
       </span>
       <span class="oqd__hint">
-        <template v-if="layout.capped">Die ersten {{ MAX_ALL }} Typen — mehr wird kein Bild. </template>
-        Klick auf einen Typ: seine Nachbarn. Klick auf ein Entity-Set: abfragen.
+        <template v-if="layout.capped">Die ersten {{ MAX_OVERVIEW }} Typen — mehr wird kein Bild. </template>
+        Klick auf einen Typ: Felder und Nachbarn. Klick auf ein Entity-Set: abfragen.
       </span>
     </div>
     <div class="oqd__canvas">
@@ -113,8 +115,8 @@ function onNodeClick(event: NodeMouseEvent) {
       >
         <Background :gap="20" />
         <Controls :show-interactive="false" />
-        <!-- A handful of boxes needs no overview; it would only cover one of them. -->
-        <MiniMap v-if="mode === 'all'" pannable zoomable />
+        <!-- Only where there is something to find: a few dozen boxes fit the screen, and it would cover one. -->
+        <MiniMap v-if="mode === 'overview' && nodes.length > 40" pannable zoomable />
       </VueFlow>
     </div>
   </div>

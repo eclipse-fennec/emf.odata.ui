@@ -14,7 +14,11 @@ const open = inject(OPEN_SET, () => {})
 </script>
 
 <template>
-  <div class="oqd-node" :class="{ 'oqd-node--focused': data.focused }" :title="data.name">
+  <div
+    class="oqd-node"
+    :class="{ 'oqd-node--focused': data.focused, 'oqd-node--compact': data.compact }"
+    :title="data.compact ? `${data.name} — Klick zeigt Felder und Nachbarn` : data.name"
+  >
     <Handle type="target" :position="Position.Left" />
     <div class="oqd-node__header">
       <span class="oqd-node__name">{{ data.short }}</span>
@@ -24,21 +28,27 @@ const open = inject(OPEN_SET, () => {})
         </button>
       </span>
     </div>
-    <div v-if="data.properties.length > 0" class="oqd-node__section">
-      <div v-for="p in data.properties" :key="p.name" class="oqd-node__field">
-        <span class="oqd-node__field-name">{{ p.name }}</span>
-        <span v-if="data.key.includes(p.name)" class="oqd-node__key" title="Schlüssel">🔑</span>
-        <span class="oqd-node__field-type">: {{ p.type }}</span>
-      </div>
-      <div v-if="data.more > 0" class="oqd-node__field oqd-node__more">… {{ data.more }} weitere</div>
+    <div v-if="data.compact" class="oqd-node__section oqd-node__counts">
+      {{ data.propertyCount }} {{ data.propertyCount === 1 ? 'Feld' : 'Felder' }} ·
+      {{ data.navigations.length }} {{ data.navigations.length === 1 ? 'Verknüpfung' : 'Verknüpfungen' }}
     </div>
-    <div v-if="data.navigations.length > 0" class="oqd-node__section oqd-node__section--links">
-      <div v-for="n in data.navigations" :key="n.name" class="oqd-node__field">
-        <span class="oqd-node__link-icon">◇</span>
-        <span class="oqd-node__field-name">{{ n.name }}</span>
-        <span class="oqd-node__field-type">: {{ n.target }} {{ n.collection ? '[*]' : '[0..1]' }}</span>
+    <template v-else>
+      <div v-if="data.properties.length > 0" class="oqd-node__section">
+        <div v-for="p in data.properties" :key="p.name" class="oqd-node__field">
+          <span class="oqd-node__field-name">{{ p.name }}</span>
+          <span v-if="data.key.includes(p.name)" class="oqd-node__key" title="Schlüssel">🔑</span>
+          <span class="oqd-node__field-type">: {{ p.type }}</span>
+        </div>
+        <div v-if="data.more > 0" class="oqd-node__field oqd-node__more">… {{ data.more }} weitere</div>
       </div>
-    </div>
+      <div v-if="data.navigations.length > 0" class="oqd-node__section oqd-node__section--links">
+        <div v-for="n in data.navigations" :key="n.name" class="oqd-node__field">
+          <span class="oqd-node__link-icon">◇</span>
+          <span class="oqd-node__field-name">{{ n.name }}</span>
+          <span class="oqd-node__field-type">: {{ n.target }} {{ n.collection ? '[*]' : '[0..1]' }}</span>
+        </div>
+      </div>
+    </template>
     <Handle type="source" :position="Position.Right" />
   </div>
 </template>

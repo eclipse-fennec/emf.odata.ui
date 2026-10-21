@@ -29,9 +29,11 @@ the result as a table, copy the query URL. Read-only by construction.
 - **Bar chart for grouped results**, next to the table: one bar per group,
   one measure at a time, in the host's accent.
 - **Model diagram** (`odata.diagram`): the entity types and their links,
-  drawn with Vue Flow in the look of Gene's atlas diagram — one type with its
-  neighbours, or the whole model (up to 80 types). A click on a box moves the
-  focus, a click on an entity set opens it in the query.
+  drawn with Vue Flow in the look of Gene's atlas diagram. Loading a service
+  opens the **overview** — every type as a compact box (sets, number of
+  fields and links), linked types near each other, unlinked ones (views) in a
+  block below, up to 200 types. A click on a box shows that type with its
+  fields and neighbours; a click on an entity set opens it in the query.
 - **Inputs by type.** Date, date-time, time, number, yes/no and enum values get
   matching fields; a date-time without zone is taken as the browser's local
   time and sent as UTC.

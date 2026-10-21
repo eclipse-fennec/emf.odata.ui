@@ -3,11 +3,12 @@
  * reasoned about without a canvas.
  *
  * Two arrangements:
- * - **focus** — one type in the middle, the types linking to it on the left,
- *   the types it links to on the right. Large services (hundreds of types,
- *   SAP, the Fennec example's own metamodel) stay readable this way.
- * - **all** — every type in a grid, as Gene's atlas diagram does; capped,
- *   since a few hundred boxes are no picture any more.
+ * - **overview** — every type as a compact box (name, sets, counts) in a
+ *   grid, linked types placed near each other; what a service consists of,
+ *   at a glance. The start page once a service is loaded.
+ * - **focus** — one type in the middle with all its fields, the types
+ *   linking to it on the left, the types it links to on the right. Large
+ *   services (hundreds of types, SAP) stay readable this way.
  */
 import type { InjectionKey } from 'vue'
 import type { EntityTypeModel, ServiceModel } from '../../odata.core/src/types'
@@ -24,6 +25,9 @@ export interface TypeNodeData {
   more: number
   navigations: { name: string; target: string; collection: boolean }[]
   focused: boolean
+  /** Overview box: name, sets and counts only */
+  compact: boolean
+  propertyCount: number
 }
 
 export interface LayoutNode {
@@ -44,13 +48,16 @@ export interface LayoutEdge {
 /** How a box tells the diagram that one of its entity sets was clicked. */
 export const OPEN_SET: InjectionKey<(set: string) => void> = Symbol('odata.diagram.open')
 
-export const MAX_ALL = 80
+/** Compact boxes are small; past this many even they are no picture any more. */
+export const MAX_OVERVIEW = 200
 const MAX_PROPERTIES = 10
 // Wide enough for a box (up to 300px, more in hosts with larger type) plus the link label between columns.
 const COLUMN = 460
 const GAP = 36
 const HEADER = 52
 const ROW = 17
+const COMPACT_WIDTH = 250
+const COMPACT_HEIGHT = 120
 
 export function shortName(qualified: string): string {
   return qualified.slice(qualified.lastIndexOf('.') + 1)
@@ -62,7 +69,7 @@ function typeLabel(type: string): string {
   return element ? `${typeLabel(element)}[]` : shortName(type)
 }
 
-function nodeData(model: ServiceModel, type: EntityTypeModel, focused: boolean): TypeNodeData {
+function nodeData(model: ServiceModel, type: EntityTypeModel, focused: boolean, compact = false): TypeNodeData {
   const shown = type.properties.slice(0, MAX_PROPERTIES)
   return {
     name: type.name,
@@ -73,6 +80,8 @@ function nodeData(model: ServiceModel, type: EntityTypeModel, focused: boolean):
     more: type.properties.length - shown.length,
     navigations: type.navigationProperties.map((n) => ({ name: n.name, target: shortName(n.target), collection: n.collection })),
     focused,
+    compact,
+    propertyCount: type.properties.length,
   }
 }
 
@@ -141,19 +150,67 @@ export function focusLayout(model: ServiceModel, focus: string): { nodes: Layout
   return { nodes, edges: edgesBetween([center, ...left, ...right]) }
 }
 
-/** Types with an entity set first — those are what can be queried. */
-export function allLayout(model: ServiceModel): { nodes: LayoutNode[]; edges: LayoutEdge[]; capped: boolean } {
-  const withSet = new Set(model.entitySets.map((s) => s.entityType.name))
-  const types = [...model.entityTypes.values()]
-    .sort((a, b) => Number(withSet.has(b.name)) - Number(withSet.has(a.name)) || a.name.localeCompare(b.name))
-    .slice(0, MAX_ALL)
-  const cols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(types.length))))
-  const nodes: LayoutNode[] = []
-  let y = 0
-  for (let i = 0; i < types.length; i += cols) {
-    const row = types.slice(i, i + cols).map((t) => nodeData(model, t, false))
-    row.forEach((d, c) => nodes.push({ id: d.name, type: 'entityType', position: { x: c * COLUMN, y }, data: d }))
-    y += Math.max(...row.map(height)) + GAP * 2
+/**
+ * Linked types side by side: a breadth-first walk from the best-connected
+ * type, each next type taken from the neighbours of those already placed.
+ * Unlinked types come last. Cheap, and on a grid it keeps most lines short.
+ */
+function neighbourOrder(types: EntityTypeModel[]): EntityTypeModel[] {
+  const byName = new Map(types.map((t) => [t.name, t]))
+  const links = new Map<string, Set<string>>(types.map((t) => [t.name, new Set<string>()]))
+  for (const t of types) {
+    for (const n of t.navigationProperties) {
+      if (!byName.has(n.target) || n.target === t.name) continue
+      links.get(t.name)!.add(n.target)
+      links.get(n.target)!.add(t.name)
+    }
   }
-  return { nodes, edges: edgesBetween(types), capped: model.entityTypes.size > MAX_ALL }
+  const degree = (name: string) => links.get(name)!.size
+  const remaining = [...types].sort((a, b) => degree(b.name) - degree(a.name) || a.name.localeCompare(b.name))
+  const placed = new Set<string>()
+  const order: EntityTypeModel[] = []
+  while (remaining.some((t) => !placed.has(t.name))) {
+    const start = remaining.find((t) => !placed.has(t.name))!
+    const queue = [start.name]
+    placed.add(start.name)
+    while (queue.length > 0) {
+      const name = queue.shift()!
+      order.push(byName.get(name)!)
+      const next = [...links.get(name)!].filter((n) => !placed.has(n)).sort((a, b) => degree(b) - degree(a) || a.localeCompare(b))
+      for (const n of next) {
+        placed.add(n)
+        queue.push(n)
+      }
+    }
+  }
+  return order
+}
+
+/**
+ * Every type as a compact box, linked ones near each other, without link
+ * labels. Types without any link (views, lookup tables) form a block of
+ * their own below — they would only stretch the lines between the others.
+ */
+export function overviewLayout(model: ServiceModel): { nodes: LayoutNode[]; edges: LayoutEdge[]; capped: boolean } {
+  const types = neighbourOrder([...model.entityTypes.values()]).slice(0, MAX_OVERVIEW)
+  const linked = new Set(edgesBetween(types).flatMap((e) => [e.source, e.target]))
+  const blocks = [types.filter((t) => linked.has(t.name)), types.filter((t) => !linked.has(t.name))]
+  // Columns so the grid has the shape of the canvas (about 3:2) — a cell is wider than tall.
+  const cols = Math.max(1, Math.min(10, Math.ceil(Math.sqrt(types.length * (COMPACT_HEIGHT / COMPACT_WIDTH) * 1.5))))
+  const nodes: LayoutNode[] = []
+  let top = 0
+  for (const block of blocks) {
+    if (block.length === 0) continue
+    block.forEach((t, i) =>
+      nodes.push({
+        id: t.name,
+        type: 'entityType',
+        position: { x: (i % cols) * COMPACT_WIDTH, y: top + Math.floor(i / cols) * COMPACT_HEIGHT },
+        data: nodeData(model, t, false, true),
+      }),
+    )
+    top += Math.ceil(block.length / cols) * COMPACT_HEIGHT + COMPACT_HEIGHT / 2
+  }
+  const edges = edgesBetween(types).map((e) => ({ ...e, label: '' }))
+  return { nodes, edges, capped: model.entityTypes.size > MAX_OVERVIEW }
 }

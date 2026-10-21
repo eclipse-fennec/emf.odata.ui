@@ -138,7 +138,11 @@ async function loadService(initial?: QueryState) {
     if (wanted) {
       // A link from an older version lacks newer fields; complete rather than break.
       query.value = props.client.completeQuery(structuredClone(toRaw(wanted)))
+      view.value = 'query'
       await run()
+    } else if (props.diagram) {
+      // Nothing asked for yet: what the service consists of, at a glance.
+      view.value = 'model'
     }
   } catch (err) {
     metadataError.value = err as ODataFailure
@@ -161,6 +165,7 @@ async function loadFile(event: Event) {
   try {
     model.value = props.client.parseMetadata(await file.text())
     offline.value = file.name
+    if (props.diagram) view.value = 'model'
     serviceRoot.value = props.client.normalizeServiceRoot(serviceInput.value) || NO_SERVICE
   } catch (err) {
     metadataError.value = { status: 0, message: (err as Error).message, url: file.name }
