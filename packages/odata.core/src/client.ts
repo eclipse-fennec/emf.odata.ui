@@ -12,8 +12,10 @@ import {
   completeQuery,
   emptyQuery,
   groupAliases,
+  keyPredicate,
   normalizeServiceRoot,
   propertyPaths,
+  resolveTarget,
 } from './query'
 import type { ODataClient, ODataFailure, QueryResult, ServiceModel } from './types'
 
@@ -124,4 +126,7 @@ export const client: ODataClient = {
   probeApply,
   aggregateMethods,
   groupAliases,
+  parseMetadata,
+  resolveTarget,
+  keyPredicate,
 }

@@ -10,7 +10,7 @@
 import { computed } from 'vue'
 import type {
   AggregateMethod,
-  EntitySetModel,
+  EntityTypeModel,
   FilterOperator,
   NavigationModel,
   ODataClient,
@@ -23,7 +23,12 @@ import type { ApplySupport } from '../types'
 
 const query = defineModel<QueryState>({ required: true })
 const props = defineProps<{
-  entitySet: EntitySetModel
+  /** The type the query ranges over — the set's, or where its links lead */
+  type: EntityTypeModel
+  /** `Customers('ALFKI')/Orders` — names the own properties in the pickers */
+  label: string
+  /** One entity, not a collection: only columns and links apply */
+  single: boolean
   model: ServiceModel
   /** Comparable paths from the set's type, see `ODataClient.propertyPaths` */
   paths: PropertyPath[]
@@ -33,9 +38,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ run: [] }>()
 
-const properties = computed(() => props.entitySet.entityType.properties)
-const keys = computed(() => new Set(props.entitySet.entityType.key))
-const navigations = computed(() => props.entitySet.entityType.navigationProperties)
+const properties = computed(() => props.type.properties)
+const keys = computed(() => new Set(props.type.key))
+const navigations = computed(() => props.type.navigationProperties)
 
 /** The paths grouped by the navigation they go through — one <optgroup> each. */
 const pathGroups = computed(() => {
@@ -45,7 +50,7 @@ const pathGroups = computed(() => {
     groups.set(key, [...(groups.get(key) ?? []), p])
   }
   return [...groups.entries()].map(([via, paths]) => ({
-    label: via ? `über ${via}` : props.entitySet.name,
+    label: via ? `über ${via}` : props.label,
     paths,
   }))
 })
@@ -324,7 +329,7 @@ function submit() {
       </template>
     </fieldset>
 
-    <fieldset v-if="apply !== 'no'" class="oq-field">
+    <fieldset v-if="apply !== 'no' && !single" class="oq-field">
       <legend>
         Gruppieren <span class="oq-muted">($apply)</span>
         <span v-if="apply === 'checking'" class="oq-muted">— wird beim Dienst geprüft…</span>
@@ -388,7 +393,7 @@ function submit() {
       </template>
     </fieldset>
 
-    <fieldset class="oq-field">
+    <fieldset v-if="!single" class="oq-field">
       <legend>
         Filter <span class="oq-muted">($filter)</span>
         <span v-if="query.filters.length > 1" class="oq-join">
@@ -442,7 +447,7 @@ function submit() {
       ></textarea>
     </fieldset>
 
-    <fieldset class="oq-field">
+    <fieldset v-if="!single" class="oq-field">
       <legend>Sortierung <span class="oq-muted">($orderby)</span></legend>
       <div v-for="(o, i) in query.orderBy" :key="i" class="oq-row">
         <select v-model="o.property" class="oq-input">
@@ -471,15 +476,18 @@ function submit() {
     </fieldset>
 
     <div class="oq-row oq-paging">
-      <label>
-        Zeilen <span class="oq-muted">($top)</span>
-        <input v-model="topModel" class="oq-input oq-input--number" type="number" min="0" placeholder="Server" />
-      </label>
-      <label>
-        ab <span class="oq-muted">($skip)</span>
-        <input v-model.number="query.skip" class="oq-input oq-input--number" type="number" min="0" />
-      </label>
-      <label class="oq-check"><input v-model="query.count" type="checkbox" /> Anzahl ($count)</label>
+      <template v-if="!single">
+        <label>
+          Zeilen <span class="oq-muted">($top)</span>
+          <input v-model="topModel" class="oq-input oq-input--number" type="number" min="0" placeholder="Server" />
+        </label>
+        <label>
+          ab <span class="oq-muted">($skip)</span>
+          <input v-model.number="query.skip" class="oq-input oq-input--number" type="number" min="0" />
+        </label>
+        <label class="oq-check"><input v-model="query.count" type="checkbox" /> Anzahl ($count)</label>
+      </template>
+      <span v-else class="oq-muted">Ein einzelner Eintrag — Filter, Sortierung und Paging entfallen.</span>
       <button class="oq-button oq-button--primary oq-run" :disabled="running">
         {{ running ? 'Läuft…' : 'Abfragen' }}
       </button>

@@ -17,6 +17,15 @@ the result as a table, copy the query URL. Read-only by construction.
   announced via `Aggregation.ApplySupported`, or found out with one probe
   request per set (`$apply=aggregate($count as n)`) — Fennec OData can
   aggregate but does not announce it.
+- **Follow links from a row.** Each row offers its navigation properties; a
+  click queries `Customers('ALFKI')/Orders`, breadcrumbs lead back. Keys are
+  built from the row (composite ones too), and a `$select` always keeps the
+  key so rows stay followable. A path ending in a single entity offers only
+  columns and links — OData allows nothing else there.
+- **CSV export** of the page or of all pages (up to 10 000 rows):
+  semicolon-separated, UTF-8 with BOM, the columns the table shows.
+- **`$metadata` from a file**, for a service that blocks the browser: queries
+  are built against it and opened in a new tab, which no CORS policy stops.
 - **Inputs by type.** Date, date-time, time, number, yes/no and enum values get
   matching fields; a date-time without zone is taken as the browser's local
   time and sent as UTC.

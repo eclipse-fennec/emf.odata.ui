@@ -15,6 +15,7 @@ import {
   type PropertyModel,
   type PropertyPath,
   type QueryState,
+  type QueryTarget,
   type ServiceModel,
 } from './types'
 
@@ -32,6 +33,7 @@ const DECIMAL = new Set(['Edm.Decimal', 'Edm.Double', 'Edm.Single'])
 export function emptyQuery(entitySet: string): QueryState {
   return {
     entitySet,
+    steps: [],
     select: [],
     filters: [],
     join: 'and',
@@ -58,13 +60,58 @@ export function normalizeServiceRoot(url: string): string {
   return root.replace(/\/+$/, '')
 }
 
-export function buildUrl(serviceRoot: string, model: ServiceModel, state: QueryState): string {
+export function resolveTarget(model: ServiceModel, state: QueryState): QueryTarget {
   const set = model.entitySets.find((s) => s.name === state.entitySet)
   if (!set) throw new QueryError(`Unbekanntes Entity-Set „${state.entitySet}“`)
+  let type = set.entityType
+  let collection = true
+  let path = set.name
+  for (const step of state.steps) {
+    if (collection && step.key === null) throw new QueryError(`Vor „${step.navigation}“ fehlt der Schlüssel`)
+    if (!collection && step.key !== null) throw new QueryError(`„${path}“ ist ein einzelner Eintrag, ohne Schlüssel`)
+    const nav = type.navigationProperties.find((n) => n.name === step.navigation)
+    if (!nav) throw new QueryError(`„${step.navigation}“ ist keine Verknüpfung von ${type.name}`)
+    const next = model.entityTypes.get(nav.target)
+    if (!next) throw new QueryError(`Der Zieltyp ${nav.target} fehlt in $metadata`)
+    path += `${step.key !== null ? `(${step.key})` : ''}/${nav.name}`
+    type = next
+    collection = nav.collection
+  }
+  return { type, collection, path }
+}
+
+/** `1`, `'ALFKI'`, `OrderID=10248,ProductID=11` — from the row's key values, as literals of their types. */
+export function keyPredicate(type: EntityTypeModel, row: Record<string, unknown>): string | null {
+  if (type.key.length === 0) return null
+  const parts: string[] = []
+  for (const name of type.key) {
+    const p = type.properties.find((x) => x.name === name)
+    const value = row[name]
+    if (!p || value === null || value === undefined || typeof value === 'object') return null
+    parts.push(literal(p, String(value)))
+  }
+  return type.key.length === 1 ? parts[0] : type.key.map((k, i) => `${k}=${parts[i]}`).join(',')
+}
+
+export function buildUrl(serviceRoot: string, model: ServiceModel, state: QueryState): string {
+  const target = resolveTarget(model, state)
+  // Filter, sort and paths work on the target type; a pseudo set carries it.
+  const set: EntitySetModel = { name: target.path, entityType: target.type }
 
   const options: [string, string][] = []
-  const filter = filterExpression(model, set, state)
   const group = state.group
+  const base = `${normalizeServiceRoot(serviceRoot)}/${encodePath(target.path)}`
+
+  // A single entity takes $select and $expand, nothing that ranges over rows.
+  if (!target.collection) {
+    const select = withKeys(state.select, target.type)
+    if (select.length > 0) options.push(['$select', select.join(',')])
+    const expand = expandOption(model, target.type, state)
+    if (expand) options.push(['$expand', expand])
+    return withQuery(base, options)
+  }
+
+  const filter = filterExpression(model, set, state)
 
   if (group) {
     /*
@@ -74,7 +121,8 @@ export function buildUrl(serviceRoot: string, model: ServiceModel, state: QueryS
      */
     options.push(['$apply', applyOption(model, set.entityType, group, filter)])
   } else {
-    if (state.select.length > 0) options.push(['$select', state.select.join(',')])
+    const select = withKeys(state.select, target.type)
+    if (select.length > 0) options.push(['$select', select.join(',')])
     if (filter) options.push(['$filter', filter])
   }
 
@@ -105,8 +153,31 @@ export function buildUrl(serviceRoot: string, model: ServiceModel, state: QueryS
   }
   if (state.count) options.push(['$count', 'true'])
 
+  return withQuery(base, options)
+}
+
+function withQuery(base: string, options: [string, string][]): string {
   const query = options.map(([k, v]) => `${k}=${encodeOption(v)}`).join('&')
-  return `${normalizeServiceRoot(serviceRoot)}/${encodeURIComponent(set.name)}${query ? `?${query}` : ''}`
+  return query ? `${base}?${query}` : base
+}
+
+/**
+ * A `$select` keeps the key: without it a row could not be followed to what
+ * it links to. Only added when something is selected at all.
+ */
+function withKeys(select: string[], type: EntityTypeModel): string[] {
+  if (select.length === 0) return select
+  return [...type.key.filter((k) => !select.includes(k)), ...select]
+}
+
+/** The resource path, `Customers('O''Brien')/Orders` — names and literals encoded, structure kept. */
+function encodePath(path: string): string {
+  return encodeURIComponent(path)
+    .replace(/%2F/g, '/')
+    .replace(/%28/g, '(')
+    .replace(/%29/g, ')')
+    .replace(/%2C/g, ',')
+    .replace(/%3D/g, '=')
 }
 
 /**

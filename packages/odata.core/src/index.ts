@@ -18,11 +18,13 @@ export {
   emptyQuery,
   filterExpression,
   groupAliases,
+  keyPredicate,
   literal,
   normalizeServiceRoot,
   propertyPaths,
   QueryError,
   resolvePath,
+  resolveTarget,
 } from './query'
 export * from './types'
 

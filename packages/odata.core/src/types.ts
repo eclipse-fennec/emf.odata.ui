@@ -113,6 +113,26 @@ export interface Grouping {
 /** The alias of the per-group row count */
 export const GROUP_COUNT_ALIAS = 'Anzahl'
 
+/**
+ * One step from a result row to what it links to: the row's key (if the step
+ * starts from a collection), then the navigation property.
+ * `Customers('ALFKI')/Orders` is `[{ key: "'ALFKI'", navigation: 'Orders' }]`.
+ */
+export interface NavigationStep {
+  /** The key predicate without parentheses, `1`, `'ALFKI'`, `OrderID=1,ProductID=2`; `null` after a to-one step */
+  key: string | null
+  navigation: string
+}
+
+/** Where the steps of a query lead. */
+export interface QueryTarget {
+  readonly type: EntityTypeModel
+  /** `false`: a single entity — no filter, sort or paging there */
+  readonly collection: boolean
+  /** `Customers('ALFKI')/Orders` — for headings and breadcrumbs */
+  readonly path: string
+}
+
 /** One `$expand` item, with its own `$select` (empty: all properties). */
 export interface ExpandItem {
   navigation: string
@@ -125,6 +145,8 @@ export interface ExpandItem {
  */
 export interface QueryState {
   entitySet: string
+  /** From the set through links to related entities; empty: the set itself */
+  steps: NavigationStep[]
   select: string[]
   filters: FilterCondition[]
   /** How the conditions are joined */
@@ -187,6 +209,12 @@ export interface ODataClient {
    * row count that way. For services whose `$metadata` says nothing.
    */
   probeApply(serviceRoot: string, entitySet: string): Promise<boolean>
+  /** A metadata document in hand — a file, where the service blocks the browser */
+  parseMetadata(document: string): ServiceModel
+  /** The type the query's steps lead to, and whether it is a collection */
+  resolveTarget(model: ServiceModel, state: QueryState): QueryTarget
+  /** The key predicate of a result row, or `null` if the row lacks a key property */
+  keyPredicate(type: EntityTypeModel, row: Record<string, unknown>): string | null
   /** The aggregation methods a property allows — sums and means only on numbers */
   aggregateMethods(property: PropertyModel): AggregateMethod[]
   /** The result columns a grouping adds: aggregate aliases, then the count */

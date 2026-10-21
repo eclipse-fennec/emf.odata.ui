@@ -80,6 +80,21 @@
 }
 .oq-error__url { display: block; margin-top: 0.3rem; font-family: var(--oq-mono); font-size: 0.8em; color: var(--oq-muted); }
 
+/* Notes, links, breadcrumbs */
+.oq-note-box {
+  border: 1px solid var(--oq-line); border-left: 4px solid var(--oq-accent); border-radius: 6px;
+  padding: 0.5rem 0.8rem; background: var(--oq-surface);
+}
+.oq-error__hint { display: block; margin-top: 0.3rem; color: var(--oq-ink); }
+.oq-link {
+  font: inherit; color: var(--oq-accent); background: none; border: none; padding: 0; cursor: pointer;
+}
+.oq-link:hover:not(:disabled) { text-decoration: underline; }
+.oq-link:disabled { color: var(--oq-muted); cursor: default; }
+.oq-crumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem; font-family: var(--oq-mono); font-size: 0.85em; }
+.oq-file { position: relative; overflow: hidden; }
+.oq-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
 /* Service */
 .oq-service { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .oq-service__label { font-weight: 600; }
@@ -165,3 +180,5 @@
 }
 .oq-table th { position: sticky; top: 0; background: var(--oq-sunken); font-weight: 600; }
 .oq-table tbody tr:hover { background: var(--oq-sunken); }
+.oq-table td.oq-table__links { max-width: none; }
+.oq-table__links .oq-link { margin-right: 0.6rem; font-size: 0.95em; }

@@ -4,10 +4,12 @@ import {
   buildUrl,
   completeQuery,
   emptyQuery,
+  keyPredicate,
   literal,
   normalizeServiceRoot,
   propertyPaths,
   QueryError,
+  resolveTarget,
 } from '../src/query'
 import type { EntityTypeModel, PropertyModel, ServiceModel } from '../src/types'
 
@@ -145,6 +147,61 @@ describe('navigation', () => {
 
   it('completes a query from an older link', () => {
     expect(completeQuery({ entitySet: 'People', top: 5 })).toMatchObject({ entitySet: 'People', top: 5, expand: [] })
+  })
+})
+
+describe('following links', () => {
+  it('builds key predicates from rows, single and composite', () => {
+    expect(keyPredicate(person, { Id: 7, Name: 'x' })).toBe('7')
+    expect(keyPredicate(category, { Id: 3 })).toBe('3')
+    const line: EntityTypeModel = {
+      name: 'NS.Line',
+      key: ['Order', 'Code'],
+      navigationProperties: [],
+      properties: [prop('Order', 'Edm.Int32'), prop('Code', 'Edm.String')],
+    }
+    expect(keyPredicate(line, { Order: 1, Code: "O'B" })).toBe("Order=1,Code='O''B'")
+    expect(keyPredicate(line, { Order: 1 })).toBeNull()
+  })
+
+  it('resolves steps to the target type and whether it is a collection', () => {
+    const q = completeQuery({ entitySet: 'People', steps: [{ key: '7', navigation: 'Friends' }] })
+    expect(resolveTarget(model, q)).toMatchObject({ type: person, collection: true, path: 'People(7)/Friends' })
+    q.steps = [{ key: '7', navigation: 'Category' }, { key: null, navigation: 'Members' }]
+    expect(resolveTarget(model, q)).toMatchObject({ collection: true, path: 'People(7)/Category/Members' })
+    q.steps = [{ key: null, navigation: 'Category' }]
+    expect(() => resolveTarget(model, q)).toThrow(/Schlüssel/)
+  })
+
+  it('queries along the path; a single entity takes only $select and $expand', () => {
+    const many = completeQuery({
+      entitySet: 'People',
+      steps: [{ key: "7", navigation: 'Friends' }],
+      filters: [{ property: 'Name', operator: 'eq', value: 'A' }],
+      top: 5,
+      count: false,
+    })
+    expect(decodeURIComponent(buildUrl('https://x', model, many))).toBe(
+      "https://x/People(7)/Friends?$filter=Name eq 'A'&$top=5",
+    )
+    const one = completeQuery({
+      entitySet: 'People',
+      steps: [{ key: '7', navigation: 'Category' }],
+      select: ['Title'],
+      filters: [{ property: 'Title', operator: 'eq', value: 'A' }],
+      top: 5,
+    })
+    expect(buildUrl('https://x', model, one)).toBe('https://x/People(7)/Category?$select=Id,Title')
+  })
+
+  it('keeps the key in a $select so rows can be followed', () => {
+    const q = { ...emptyQuery('People'), top: null, count: false, select: ['Name'] }
+    expect(buildUrl('https://x', model, q)).toBe('https://x/People?$select=Id,Name')
+  })
+
+  it('encodes string keys in the path', () => {
+    const q = completeQuery({ entitySet: 'People', steps: [{ key: "'a b'", navigation: 'Friends' }], top: null, count: false })
+    expect(buildUrl('https://x', model, q)).toBe("https://x/People('a%20b')/Friends")
   })
 })
 
