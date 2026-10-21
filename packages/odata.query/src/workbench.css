@@ -182,3 +182,23 @@
 .oq-table tbody tr:hover { background: var(--oq-sunken); }
 .oq-table td.oq-table__links { max-width: none; }
 .oq-table__links .oq-link { margin-right: 0.6rem; font-size: 0.95em; }
+
+/* Table / chart switch */
+.oq-toggle { display: inline-flex; }
+.oq-toggle .oq-button { border-radius: 0; }
+.oq-toggle .oq-button:first-child { border-radius: 6px 0 0 6px; }
+.oq-toggle .oq-button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.oq-button--on { background: var(--oq-sunken); border-color: var(--oq-accent); color: var(--oq-accent); }
+
+/* Bar chart of grouped rows: marks in the accent, every text in ink */
+.oq-chart { display: flex; flex-direction: column; gap: 0.5rem; }
+.oq-chart__svg { width: 100%; height: auto; font-family: var(--oq-sans); font-size: 12px; }
+.oq-chart__grid line { stroke: var(--oq-line); stroke-width: 1; }
+.oq-chart__zero { stroke: var(--oq-muted); stroke-width: 1; }
+.oq-chart__ticks text { fill: var(--oq-muted); font-size: 11px; }
+.oq-chart__label { fill: var(--oq-ink); }
+.oq-chart__value { fill: var(--oq-muted); font-variant-numeric: tabular-nums; }
+.oq-chart__mark { fill: var(--oq-accent); }
+.oq-chart__hit { fill: transparent; }
+.oq-chart__bar--dim .oq-chart__mark { opacity: 0.35; }
+.oq-chart__bar:hover .oq-chart__value { fill: var(--oq-ink); font-weight: 600; }

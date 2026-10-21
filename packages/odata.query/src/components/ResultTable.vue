@@ -6,7 +6,7 @@
  * turns that into the next query. A row whose key the server left out —
  * a `$select` without it — cannot be followed.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type {
   EntityTypeModel,
   ExpandItem,
@@ -17,6 +17,7 @@ import type {
   ServiceModel,
 } from '../../../odata.core/src/types'
 import { columnsFor, type Row } from '../columns'
+import GroupChart from './GroupChart.vue'
 
 const props = defineProps<{
   result: QueryResult
@@ -52,6 +53,24 @@ const columns = computed(() =>
   }),
 )
 
+/**
+ * A grouping with something to measure can also be drawn: the grouped paths
+ * label the bars, the result columns that hold numbers are the measures.
+ */
+const chartable = computed(() => {
+  const g = props.group
+  if (!g || g.by.length === 0) return null
+  const labels = columns.value.filter((c) => g.by.includes(c.key))
+  const measures = columns.value.filter(
+    (c) =>
+      !g.by.includes(c.key) &&
+      props.result.rows.some((r) => c.value(r) !== '') &&
+      props.result.rows.every((r) => c.value(r) === '' || Number.isFinite(Number(c.value(r)))),
+  )
+  return measures.length > 0 ? { labels, measures } : null
+})
+const view = ref<'table' | 'chart'>('table')
+
 /** Aggregated rows are no entities; there is nothing to follow from them. */
 const links = computed(() => (props.group ? [] : props.type.navigationProperties))
 
@@ -73,6 +92,10 @@ const total = computed(() => (props.result.count !== null && props.result.count 
         Zeilen {{ from }}–{{ to }}<template v-if="total !== null"> von {{ total }}</template>
       </span>
       <span class="oq-result__pager">
+        <span v-if="chartable && result.rows.length > 0" class="oq-toggle" role="group" aria-label="Ansicht">
+          <button class="oq-button" :class="{ 'oq-button--on': view === 'table' }" @click="view = 'table'">Tabelle</button>
+          <button class="oq-button" :class="{ 'oq-button--on': view === 'chart' }" @click="view = 'chart'">Diagramm</button>
+        </span>
         <template v-if="result.rows.length > 0">
           <button class="oq-button" :disabled="exporting" title="Diese Seite als CSV" @click="emit('export', 'page')">
             CSV
@@ -93,7 +116,13 @@ const total = computed(() => (props.result.count !== null && props.result.count 
         <button class="oq-button" :disabled="running || !hasNext" @click="emit('page', 1)">Weiter ›</button>
       </span>
     </div>
-    <div v-if="result.rows.length > 0" class="oq-table-wrap">
+    <GroupChart
+      v-if="chartable && view === 'chart' && result.rows.length > 0"
+      :rows="result.rows"
+      :labels="chartable.labels"
+      :measures="chartable.measures"
+    />
+    <div v-else-if="result.rows.length > 0" class="oq-table-wrap">
       <table class="oq-table">
         <thead>
           <tr>
