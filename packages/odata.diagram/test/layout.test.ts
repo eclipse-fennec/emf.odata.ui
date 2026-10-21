@@ -63,21 +63,24 @@ describe('focusLayout', () => {
 })
 
 describe('overviewLayout', () => {
-  const { nodes, edges, capped } = overviewLayout(model)
-  const index = (id: string) => nodes.findIndex((n) => n.id === id)
+  const index = (nodes: { id: string }[], id: string) => nodes.findIndex((n) => n.id === id)
 
-  it('places every type as a compact box, links without labels', () => {
-    expect(nodes).toHaveLength(5)
-    expect(nodes.every((n) => n.data.compact)).toBe(true)
-    expect(edges.every((e) => e.label === '')).toBe(true)
-    expect(capped).toBe(false)
+  it('shows fields by default, names only when asked; links without labels', () => {
+    const full = overviewLayout(model)
+    expect(full.nodes).toHaveLength(5)
+    expect(full.nodes.every((n) => !n.data.compact && n.data.properties.length > 0)).toBe(true)
+    expect(full.edges.every((e) => e.label === '')).toBe(true)
+    expect(overviewLayout(model, false).nodes.every((n) => n.data.compact)).toBe(true)
   })
 
   it('starts with the best-connected type and keeps neighbours close, unlinked in a block below', () => {
-    expect(nodes[0].id).toBe('NS.Product')
-    expect(index('NS.Lonely')).toBe(4)
-    const lowestLinked = Math.max(...nodes.slice(0, 4).map((n) => n.position.y))
-    expect(nodes[4].position.y).toBeGreaterThan(lowestLinked)
-    expect(nodes[0].data.propertyCount).toBe(3)
+    for (const fields of [true, false]) {
+      const { nodes, capped } = overviewLayout(model, fields)
+      expect(nodes[0].id).toBe('NS.Product')
+      expect(index(nodes, 'NS.Lonely')).toBe(4)
+      const lowestLinked = Math.max(...nodes.slice(0, 4).map((n) => n.position.y))
+      expect(nodes[4].position.y).toBeGreaterThan(lowestLinked)
+      expect(capped).toBe(false)
+    }
   })
 })

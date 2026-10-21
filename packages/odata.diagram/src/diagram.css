@@ -35,6 +35,7 @@
 .oqd__toggle button:first-child { border-radius: 6px 0 0 6px; }
 .oqd__toggle button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .oqd__toggle .oqd__on { border-color: var(--oqd-accent); color: var(--oqd-accent); background: var(--oqd-sunken); }
+.oqd__check input { margin: 0; }
 .oqd__hint { color: var(--oqd-muted); font-size: 0.8em; }
 
 .oqd__canvas {

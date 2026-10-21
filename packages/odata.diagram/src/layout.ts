@@ -58,6 +58,8 @@ const HEADER = 52
 const ROW = 17
 const COMPACT_WIDTH = 250
 const COMPACT_HEIGHT = 120
+/** A box with fields is up to 300px wide; the rest is room for the lines between columns. */
+const FIELDS_WIDTH = 360
 
 export function shortName(qualified: string): string {
   return qualified.slice(qualified.lastIndexOf('.') + 1)
@@ -187,29 +189,39 @@ function neighbourOrder(types: EntityTypeModel[]): EntityTypeModel[] {
 }
 
 /**
- * Every type as a compact box, linked ones near each other, without link
- * labels. Types without any link (views, lookup tables) form a block of
- * their own below — they would only stretch the lines between the others.
+ * Every type, linked ones near each other, without link labels — the boxes
+ * list their links themselves. With `fields` the boxes show properties and
+ * links as in the focus view, otherwise name, sets and counts only (for
+ * models too large to read box by box).
+ *
+ * Types without any link (views, lookup tables) form a block of their own
+ * below — they would only stretch the lines between the others.
  */
-export function overviewLayout(model: ServiceModel): { nodes: LayoutNode[]; edges: LayoutEdge[]; capped: boolean } {
+export function overviewLayout(
+  model: ServiceModel,
+  fields = true,
+): { nodes: LayoutNode[]; edges: LayoutEdge[]; capped: boolean } {
   const types = neighbourOrder([...model.entityTypes.values()]).slice(0, MAX_OVERVIEW)
+  const data = new Map(types.map((t) => [t.name, nodeData(model, t, false, !fields)]))
+  const cellHeight = (d: TypeNodeData) => (fields ? height(d) + GAP : COMPACT_HEIGHT)
+  const cellWidth = fields ? FIELDS_WIDTH : COMPACT_WIDTH
+
+  // Columns so the grid has the shape of the canvas (about 3:2), measured with the average box.
+  const average = types.reduce((sum, t) => sum + cellHeight(data.get(t.name)!), 0) / Math.max(1, types.length)
+  const cols = Math.max(1, Math.min(10, Math.ceil(Math.sqrt(types.length * (average / cellWidth) * 1.5))))
+
   const linked = new Set(edgesBetween(types).flatMap((e) => [e.source, e.target]))
   const blocks = [types.filter((t) => linked.has(t.name)), types.filter((t) => !linked.has(t.name))]
-  // Columns so the grid has the shape of the canvas (about 3:2) — a cell is wider than tall.
-  const cols = Math.max(1, Math.min(10, Math.ceil(Math.sqrt(types.length * (COMPACT_HEIGHT / COMPACT_WIDTH) * 1.5))))
   const nodes: LayoutNode[] = []
   let top = 0
   for (const block of blocks) {
-    if (block.length === 0) continue
-    block.forEach((t, i) =>
-      nodes.push({
-        id: t.name,
-        type: 'entityType',
-        position: { x: (i % cols) * COMPACT_WIDTH, y: top + Math.floor(i / cols) * COMPACT_HEIGHT },
-        data: nodeData(model, t, false, true),
-      }),
-    )
-    top += Math.ceil(block.length / cols) * COMPACT_HEIGHT + COMPACT_HEIGHT / 2
+    for (let i = 0; i < block.length; i += cols) {
+      // Each row as high as its highest box, so a long one does not run into the next row.
+      const row = block.slice(i, i + cols).map((t) => data.get(t.name)!)
+      row.forEach((d, c) => nodes.push({ id: d.name, type: 'entityType', position: { x: c * cellWidth, y: top }, data: d }))
+      top += Math.max(...row.map(cellHeight))
+    }
+    if (block.length > 0) top += fields ? GAP * 2 : COMPACT_HEIGHT / 2
   }
   const edges = edgesBetween(types).map((e) => ({ ...e, label: '' }))
   return { nodes, edges, capped: model.entityTypes.size > MAX_OVERVIEW }
