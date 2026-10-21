@@ -4,7 +4,7 @@
  * the result, follow its links. Everything the host needs to remember is
  * emitted as plain data.
  */
-import { computed, onMounted, ref, shallowRef, toRaw, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, toRaw, watch, type Component } from 'vue'
 import type {
   NavigationModel,
   ODataClient,
@@ -25,6 +25,8 @@ const props = defineProps<{
   serviceUrl?: string
   query?: QueryState
   lockService?: boolean
+  /** The entity diagram of odata.diagram, if that bundle is loaded */
+  diagram?: Component
 }>()
 
 const emit = defineEmits<{
@@ -165,7 +167,11 @@ async function loadFile(event: Event) {
   }
 }
 
+/** Query or model diagram — the latter only when odata.diagram is loaded. */
+const view = ref<'query' | 'model'>('query')
+
 async function selectSet(name: string) {
+  view.value = 'query'
   trail.value = []
   query.value = props.client.emptyQuery(name)
   result.value = null
@@ -419,7 +425,19 @@ onMounted(() => {
         <p class="oq-muted oq-sets__version">OData {{ model.version }}</p>
       </aside>
 
-      <section v-if="query && target" class="oq-main">
+      <section v-if="diagram && view === 'model'" class="oq-main">
+        <div class="oq-toggle oq-views" role="group" aria-label="Ansicht">
+          <button class="oq-button" @click="view = 'query'">Abfrage</button>
+          <button class="oq-button oq-button--on">Modell</button>
+        </div>
+        <component :is="diagram" :model="model" :focus="target?.type.name ?? null" @open="selectSet" />
+      </section>
+
+      <section v-else-if="query && target" class="oq-main">
+        <div v-if="diagram" class="oq-toggle oq-views" role="group" aria-label="Ansicht">
+          <button class="oq-button oq-button--on">Abfrage</button>
+          <button class="oq-button" @click="view = 'model'">Modell</button>
+        </div>
         <nav v-if="trail.length > 0" class="oq-crumbs" aria-label="Weg über Verknüpfungen">
           <template v-for="(c, i) in crumbs" :key="i">
             <button v-if="i < crumbs.length - 1" class="oq-link" @click="back(i)">{{ c }}</button>
@@ -479,7 +497,10 @@ onMounted(() => {
       </section>
 
       <p v-else-if="query && built.error" class="oq-main oq-error">{{ built.error }}</p>
-      <p v-else class="oq-main oq-muted oq-hint">Links ein Entity-Set wählen.</p>
+      <p v-else class="oq-main oq-muted oq-hint">
+        Links ein Entity-Set wählen<template v-if="diagram">
+          — oder <button class="oq-link" @click="view = 'model'">das Modell als Diagramm</button> ansehen</template>.
+      </p>
     </div>
   </div>
 </template>

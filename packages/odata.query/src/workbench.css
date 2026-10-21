@@ -202,3 +202,4 @@
 .oq-chart__hit { fill: transparent; }
 .oq-chart__bar--dim .oq-chart__mark { opacity: 0.35; }
 .oq-chart__bar:hover .oq-chart__value { fill: var(--oq-ink); font-weight: 600; }
+.oq-views { align-self: flex-start; }

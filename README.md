@@ -26,6 +26,12 @@ the result as a table, copy the query URL. Read-only by construction.
   semicolon-separated, UTF-8 with BOM, the columns the table shows.
 - **`$metadata` from a file**, for a service that blocks the browser: queries
   are built against it and opened in a new tab, which no CORS policy stops.
+- **Bar chart for grouped results**, next to the table: one bar per group,
+  one measure at a time, in the host's accent.
+- **Model diagram** (`odata.diagram`): the entity types and their links,
+  drawn with Vue Flow in the look of Gene's atlas diagram — one type with its
+  neighbours, or the whole model (up to 80 types). A click on a box moves the
+  focus, a click on an entity set opens it in the query.
 - **Inputs by type.** Date, date-time, time, number, yes/no and enum values get
   matching fields; a date-time without zone is taken as the browser's local
   time and sent as UTC.
@@ -35,9 +41,9 @@ that load into three hosts:
 
 | Host | Bundles | Where it shows |
 |---|---|---|
-| Standalone app (`app/`) | `odata.core`, `odata.query` | its own page, query state in the URL |
-| [Gene](https://github.com/eclipse-daanse/org.eclipse.daanse.gene) | + `odata.gene` | activity "OData", workbench as a tab |
-| XDP UI | + `odata.xdp` | view `/odata` in the menu |
+| Standalone app (`app/`) | `odata.core`, `odata.query` (+ `odata.diagram`) | its own page, query state in the URL |
+| [Gene](https://github.com/eclipse-daanse/org.eclipse.daanse.gene) | + `odata.gene` (pulls in `odata.diagram`) | activity "OData", workbench as a tab |
+| XDP UI | + `odata.xdp` (+ `odata.diagram`) | view `/odata` in the menu |
 
 ## Bundles
 
@@ -46,6 +52,8 @@ odata.core    no UI, no shared libraries
   └─ service odata.client     $metadata (CSDL JSON or XML), query URLs, requests
 odata.query   needs vue
   └─ service odata.workbench  the workbench as a ready-bound Vue component
+odata.diagram needs vue — carries Vue Flow (bundled; neither host shares it)
+  └─ service odata.diagram    entity types and links as a diagram; optional for odata.query
 odata.gene    needs vue — Gene perspective, navigator and tab
 odata.xdp     needs vue — registers an xdp.view
 ```
@@ -96,8 +104,8 @@ deployed container's `/bundles`) and add it to Gene's `config.xmi`:
 <startupModules>odata.gene</startupModules>
 ```
 
-`odata.gene` depends on `odata.query` and Gene's `ui-perspectives`; the loader
-pulls the rest in.
+`odata.gene` depends on `odata.query`, `odata.diagram` and Gene's
+`ui-perspectives`; the loader pulls the rest in.
 
 > **Known Gene limitation:** Gene's `gene-app` maps the tab in front to a
 > navigator with a fixed rule — `model-atlas` for the atlas tab, `explorer`
@@ -110,7 +118,7 @@ pulls the rest in.
 ## Use in the XDP UI
 
 The XDP launcher reads one repository, `/bundles`. Copy `odata.core`,
-`odata.query` and `odata.xdp` from `dist/bundles/` next to the XDP bundles and
+`odata.query`, `odata.diagram` and `odata.xdp` from `dist/bundles/` next to the XDP bundles and
 add their ids to its `index.json`. The view registers under `view: 'odata'`,
 so it lives at `/odata`.
 

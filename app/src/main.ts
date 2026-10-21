@@ -14,8 +14,10 @@ import './app.css'
 
 declare const __TSM_VERSION__: string
 
-/** What the app shows; odata.core comes along as their dependency. */
+/** What the app shows, in load order. */
 const MODULES = ['odata.core', 'odata.query']
+/** Loaded first when the repository has it; the workbench then offers a model view. */
+const OPTIONAL = ['odata.diagram']
 
 async function start() {
   const runtime = initTsmRuntime()
@@ -26,13 +28,14 @@ async function start() {
   registry.addRepository({ id: 'emf.odata.ui', name: 'emf.odata.ui', url: new URL('bundles', document.baseURI).href })
   await registry.discoverAll()
 
-  const manifests = registry.getManifests().filter((m) => MODULES.includes(m.id))
+  const manifests = registry.getManifests().filter((m) => MODULES.includes(m.id) || OPTIONAL.includes(m.id))
   const missing = MODULES.filter((id) => !manifests.some((m) => m.id === id))
   if (missing.length > 0) throw new Error(`Bundles fehlen im Repository: ${missing.join(', ')} — \`npm run bundles\``)
 
   const loader = new ModuleLoader({ continueOnError: false })
   loader.register(manifests)
-  for (const id of MODULES) {
+  const order = [...OPTIONAL, ...MODULES].filter((id) => manifests.some((m) => m.id === id))
+  for (const id of order) {
     await loader.loadModule(manifests.find((m) => m.id === id)!, { awaitCascade: true })
   }
 

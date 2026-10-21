@@ -1,0 +1,87 @@
+/*
+ * Gene's atlas look — header in the accent, fields name : type, links in a
+ * second section — with the colours taken from the host like the workbench:
+ * XDP tokens, then PrimeVue's, then plain defaults.
+ */
+.oqd {
+  --oqd-accent: var(--accent, var(--p-primary-color, #4f7cac));
+  --oqd-on-accent: var(--p-primary-contrast-color, #fff);
+  --oqd-ink: var(--ink, var(--p-text-color, #1a1a2e));
+  --oqd-muted: var(--muted, var(--p-text-muted-color, #777));
+  --oqd-surface: var(--surface, var(--p-content-background, #fff));
+  --oqd-sunken: var(--sunken, var(--p-content-hover-background, #fafafa));
+  --oqd-line: var(--line, var(--p-content-border-color, #e0e0e0));
+  --oqd-link: #e88b23;
+
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  color: var(--oqd-ink);
+  font-family: var(--sans, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-size: 0.875rem;
+}
+
+.oqd__toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.oqd__toolbar label { display: inline-flex; gap: 0.4rem; align-items: center; }
+.oqd__select {
+  font: inherit; color: inherit; background: var(--oqd-surface);
+  border: 1px solid var(--oqd-line); border-radius: 6px; padding: 0.3rem 0.5rem;
+}
+.oqd__toggle { display: inline-flex; }
+.oqd__toggle button {
+  font: inherit; color: inherit; background: var(--oqd-surface); cursor: pointer;
+  border: 1px solid var(--oqd-line); padding: 0.3rem 0.7rem;
+}
+.oqd__toggle button:first-child { border-radius: 6px 0 0 6px; }
+.oqd__toggle button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.oqd__toggle .oqd__on { border-color: var(--oqd-accent); color: var(--oqd-accent); background: var(--oqd-sunken); }
+.oqd__hint { color: var(--oqd-muted); font-size: 0.8em; }
+
+.oqd__canvas {
+  height: 70vh; min-height: 420px;
+  border: 1px solid var(--oqd-line); border-radius: 8px; background: var(--oqd-surface);
+}
+
+/* Boxes */
+.oqd-node {
+  background: var(--oqd-surface); color: var(--oqd-ink);
+  border: 2px solid var(--oqd-accent); border-radius: 6px;
+  min-width: 190px; max-width: 300px; font-size: 11px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); cursor: pointer;
+}
+.oqd-node--focused { box-shadow: 0 0 0 3px color-mix(in srgb, var(--oqd-accent) 35%, transparent), 0 2px 8px rgba(0, 0, 0, 0.12); }
+.oqd-node__header {
+  background: var(--oqd-accent); color: var(--oqd-on-accent);
+  padding: 6px 10px; border-radius: 3px 3px 0 0;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.oqd-node__name { font-weight: 700; font-size: 12px; }
+.oqd-node__sets { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.oqd-node__set {
+  font: inherit; font-size: 10px; color: inherit; cursor: pointer;
+  background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 999px; padding: 0 6px;
+}
+.oqd-node__set:hover { background: rgba(255, 255, 255, 0.32); }
+.oqd-node__section { padding: 4px 8px; border-top: 1px solid var(--oqd-line); }
+.oqd-node__section--links { background: var(--oqd-sunken); border-radius: 0 0 3px 3px; }
+.oqd-node__field { display: flex; align-items: baseline; gap: 3px; padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oqd-node__field-name { font-weight: 500; }
+.oqd-node__field-type { color: var(--oqd-muted); font-size: 10px; }
+.oqd-node__key { font-size: 9px; }
+.oqd-node__more { color: var(--oqd-muted); font-style: italic; }
+.oqd-node__link-icon { font-size: 9px; color: var(--oqd-link); }
+
+/* Links: Gene's reference colour; to-many dashed, to-one solid */
+.oqd .vue-flow__edge.oqd-edge .vue-flow__edge-path { stroke: var(--oqd-link); stroke-width: 1.5; }
+.oqd .vue-flow__edge.oqd-edge--many .vue-flow__edge-path { stroke-dasharray: 5 3; }
+.oqd .vue-flow__edge-text { font-size: 10px; fill: var(--oqd-ink); }
+.oqd .vue-flow__edge-textbg { fill: var(--oqd-surface); }
+.oqd .vue-flow__arrowhead polyline { stroke: var(--oqd-link); fill: var(--oqd-link); }
+/* Vue Flow's own controls and overview in the host's colours, dark themes included */
+.oqd .vue-flow__minimap { background: var(--oqd-sunken); }
+.oqd .vue-flow__minimap-node { fill: var(--oqd-accent); }
+.oqd .vue-flow__minimap-mask { fill: color-mix(in srgb, var(--oqd-surface) 70%, transparent); }
+.oqd .vue-flow__controls-button { background: var(--oqd-surface); color: var(--oqd-ink); border-bottom-color: var(--oqd-line); }
+.oqd .vue-flow__controls-button svg { fill: currentColor; }
+.oqd .vue-flow__background pattern circle { fill: var(--oqd-line); }

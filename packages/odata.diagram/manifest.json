@@ -1,0 +1,13 @@
+{
+  "id": "odata.diagram",
+  "name": "OData Diagram",
+  "version": "0.1.0",
+  "description": "The entity types of a service and their links as a diagram",
+  "entry": "src/index.ts",
+  "provides": [
+    { "id": "odata.diagram", "description": "Entity-type diagram as a Vue component" }
+  ],
+  "sharedDependencies": [
+    { "id": "vue", "versionRange": "^3.5.0" }
+  ]
+}
