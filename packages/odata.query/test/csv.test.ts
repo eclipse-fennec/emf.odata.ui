@@ -49,6 +49,17 @@ describe('toCsv', () => {
     )
   })
 
+  it('gives a to-many link the columns of its entries, nested $select first', () => {
+    const rows = [{ Id: 1, Reviews: [{ Stars: 5, Text: 'ok' }, { Stars: 3, Text: 'meh' }] }, { Id: 2, Reviews: [] }]
+    const columnsOf = (select: string[]) =>
+      columnsFor({ rows, type: product, select: [], expand: [{ navigation: 'Reviews', select }], group: null, model })
+    const reviews = columnsOf([]).find((c) => c.key === 'Reviews')!
+    expect(reviews.text(rows[0])).toBe('2 Einträge')
+    expect(reviews.entries!.columns.map((c) => c.key)).toEqual(['Stars', 'Text'])
+    expect(reviews.entries!.of(rows[0]).map((e) => reviews.entries!.columns[0].text(e))).toEqual(['5', '3'])
+    expect(columnsOf(['Text']).find((c) => c.key === 'Reviews')!.entries!.columns.map((c) => c.key)).toEqual(['Text'])
+  })
+
   it('flattens grouped rows by their paths', () => {
     const rows = [{ Category: { Title: 'Dairy' }, Total: 5.7, Anzahl: 2 }]
     const columns = columnsFor({

@@ -9,7 +9,9 @@ the result as a table, copy the query URL. Read-only by construction.
   To-many links have no single value; they can be expanded, and filtered with
   `any`/`all` in the raw expression field.
 - **`$expand` with its own `$select`.** A to-one link spreads into columns
-  (`Supplier/Country`), a to-many link shows its number of entries.
+  (`Supplier/Country`); a to-many link shows its number of entries and
+  unfolds them beneath the row as a table of their fields ("alle aufklappen"
+  for the whole page).
 - **Grouping via `$apply`.** Group by paths, aggregate (sum, mean, min, max,
   distinct count) and count rows per group; the conditions go into the
   pipeline as `filter(…)` *before* the grouping, sorting follows the grouped

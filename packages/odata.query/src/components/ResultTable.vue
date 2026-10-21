@@ -6,7 +6,7 @@
  * turns that into the next query. A row whose key the server left out —
  * a `$select` without it — cannot be followed.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type {
   EntityTypeModel,
   ExpandItem,
@@ -71,6 +71,35 @@ const chartable = computed(() => {
 })
 const view = ref<'table' | 'chart'>('table')
 
+/** Which expanded to-many cells are unfolded: `row/column`. */
+const open = ref(new Set<string>())
+const isOpen = (row: number, column: string) => open.value.has(`${row}/${column}`)
+function toggle(row: number, column: string) {
+  const key = `${row}/${column}`
+  const next = new Set(open.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  open.value = next
+}
+const nestedColumns = computed(() => columns.value.filter((c) => c.entries))
+const allOpen = computed(
+  () =>
+    nestedColumns.value.length > 0 &&
+    props.result.rows.every((r, i) => nestedColumns.value.every((c) => c.entries!.of(r).length === 0 || isOpen(i, c.key))),
+)
+function toggleAll() {
+  const next = new Set<string>()
+  if (!allOpen.value) {
+    props.result.rows.forEach((r, i) => nestedColumns.value.forEach((c) => c.entries!.of(r).length > 0 && next.add(`${i}/${c.key}`)))
+  }
+  open.value = next
+}
+// A new page or query starts folded.
+watch(
+  () => props.result,
+  () => (open.value = new Set()),
+)
+
 /** Aggregated rows are no entities; there is nothing to follow from them. */
 const links = computed(() => (props.group ? [] : props.type.navigationProperties))
 
@@ -96,6 +125,13 @@ const total = computed(() => (props.result.count !== null && props.result.count 
           <button class="oq-button" :class="{ 'oq-button--on': view === 'table' }" @click="view = 'table'">Tabelle</button>
           <button class="oq-button" :class="{ 'oq-button--on': view === 'chart' }" @click="view = 'chart'">Diagramm</button>
         </span>
+        <button
+          v-if="nestedColumns.length > 0 && result.rows.length > 0 && view === 'table'"
+          class="oq-button"
+          @click="toggleAll()"
+        >
+          {{ allOpen ? 'alle zuklappen' : 'alle aufklappen' }}
+        </button>
         <template v-if="result.rows.length > 0">
           <button class="oq-button" :disabled="exporting" title="Diese Seite als CSV" @click="emit('export', 'page')">
             CSV
@@ -131,21 +167,55 @@ const total = computed(() => (props.result.count !== null && props.result.count 
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, i) in result.rows" :key="i">
-            <td v-for="c in columns" :key="c.key" :title="c.value(row)">{{ c.text(row) }}</td>
-            <td v-if="links.length > 0" class="oq-table__links">
-              <button
-                v-for="nav in links"
-                :key="nav.name"
-                class="oq-link"
-                :disabled="!canFollow(row)"
-                :title="canFollow(row) ? `${nav.name} öffnen (${nav.collection ? 'mehrere' : 'einer'})` : 'Der Schlüssel fehlt in der Antwort'"
-                @click="emit('follow', row, nav)"
-              >
-                {{ nav.name }} ›
-              </button>
-            </td>
-          </tr>
+          <template v-for="(row, i) in result.rows" :key="i">
+            <tr>
+              <td v-for="c in columns" :key="c.key" :title="c.entries ? undefined : c.value(row)">
+                <button
+                  v-if="c.entries && c.entries.of(row).length > 0"
+                  class="oq-link"
+                  :aria-expanded="isOpen(i, c.key)"
+                  @click="toggle(i, c.key)"
+                >
+                  {{ c.text(row) }} {{ isOpen(i, c.key) ? '▾' : '▸' }}
+                </button>
+                <template v-else>{{ c.text(row) }}</template>
+              </td>
+              <td v-if="links.length > 0" class="oq-table__links">
+                <button
+                  v-for="nav in links"
+                  :key="nav.name"
+                  class="oq-link"
+                  :disabled="!canFollow(row)"
+                  :title="canFollow(row) ? `${nav.name} öffnen (${nav.collection ? 'mehrere' : 'einer'})` : 'Der Schlüssel fehlt in der Antwort'"
+                  @click="emit('follow', row, nav)"
+                >
+                  {{ nav.name }} ›
+                </button>
+              </td>
+            </tr>
+            <!-- The entries of an expanded to-many link, unfolded beneath their row -->
+            <template v-for="c in columns" :key="`${i}/${c.key}`">
+              <tr v-if="c.entries && isOpen(i, c.key)" class="oq-table__nested">
+                <td :colspan="columns.length + (links.length > 0 ? 1 : 0)">
+                  <div class="oq-nested">
+                    <div class="oq-nested__title">{{ c.key }}</div>
+                    <table class="oq-table oq-table--nested">
+                      <thead>
+                        <tr>
+                          <th v-for="n in c.entries.columns" :key="n.key">{{ n.key }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="(e, j) in c.entries.of(row)" :key="j">
+                          <td v-for="n in c.entries.columns" :key="n.key" :title="n.value(e)">{{ n.text(e) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </td>
+              </tr>
+            </template>
+          </template>
         </tbody>
       </table>
     </div>

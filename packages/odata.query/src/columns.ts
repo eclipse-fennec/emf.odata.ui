@@ -12,6 +12,11 @@ export interface Column {
   text: (row: Row) => string
   /** The full value — on hover in the table, as is in the CSV */
   value: (row: Row) => string
+  /**
+   * An expanded to-many link: its entries per row and the columns to show
+   * them with — the table unfolds them beneath the row.
+   */
+  entries?: { of: (row: Row) => Row[]; columns: Column[] }
 }
 
 export interface ColumnInput {
@@ -83,10 +88,28 @@ export function columnsFor({ rows, type, select, expand, group, model }: ColumnI
     const nav = type.navigationProperties.find((n) => n.name === item.navigation)
     if (!nav) continue
     if (nav.collection) {
+      const of = (r: Row): Row[] => (Array.isArray(r[nav.name]) ? (r[nav.name] as Row[]) : [])
+      const entries = rows.flatMap(of)
+      const target = model.entityTypes.get(nav.target)
+      const entryKeys = present(entries)
+      // The nested $select if there is one, else what the entries carry, in the order of their type.
+      const names =
+        item.select.length > 0
+          ? item.select
+          : [
+              ...(target?.properties.map((p) => p.name).filter((n) => entryKeys.has(n)) ?? []),
+              ...[...entryKeys].filter(
+                (n) => !target?.properties.some((p) => p.name === n) && !target?.navigationProperties.some((x) => x.name === n),
+              ),
+            ]
       out.push({
         key: nav.name,
-        text: (r) => (Array.isArray(r[nav.name]) ? `${(r[nav.name] as unknown[]).length} Einträge` : ''),
+        text: (r) => {
+          const n = of(r).length
+          return Array.isArray(r[nav.name]) ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}` : ''
+        },
         value: (r) => cell(r[nav.name]),
+        entries: { of, columns: names.map((k) => plain(k, (e) => e[k])) },
       })
       continue
     }

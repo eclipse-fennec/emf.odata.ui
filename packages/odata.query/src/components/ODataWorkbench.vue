@@ -49,6 +49,12 @@ const offline = ref<string | null>(null)
 
 const query = ref<QueryState | null>(null)
 const result = shallowRef<QueryResult | null>(null)
+/**
+ * The query the result on screen came from. The table takes its columns
+ * from it, not from the query being edited — checking a link must not
+ * reshape rows that were fetched without it.
+ */
+const shownQuery = shallowRef<QueryState | null>(null)
 const running = ref(false)
 const runError = ref<ODataFailure | null>(null)
 const setFilter = ref('')
@@ -256,8 +262,9 @@ async function run() {
     return
   }
   offlineHint.value = false
-  pages.value = [{ url, offset: query.value.skip }]
-  await fetchPage(url)
+  const ran = structuredClone(toRaw(query.value))
+  pages.value = [{ url, offset: ran.skip }]
+  if (await fetchPage(url)) shownQuery.value = ran
 }
 
 /**
@@ -266,7 +273,8 @@ async function run() {
  * that wins; otherwise `$skip` moves by `$top`.
  */
 function pageAfter(r: QueryResult, start: number): string | null {
-  const q = query.value
+  // The pages belong to the query that ran, even while the next one is being edited.
+  const q = shownQuery.value ?? query.value
   if (!q || !serviceRoot.value || !model.value || !target.value?.collection) return null
   if (r.nextLink) return r.nextLink
   if (q.top === null || q.top <= 0) return null
@@ -323,7 +331,15 @@ async function exportCsv(scope: 'page' | 'all') {
       exporting.value = false
     }
   }
-  const columns = columnsFor({ rows, type: t.type, select: q.select, expand: q.expand, group: q.group, model: model.value })
+  const shown = shownQuery.value ?? q
+  const columns = columnsFor({
+    rows,
+    type: t.type,
+    select: shown.select,
+    expand: shown.expand,
+    group: shown.group,
+    model: model.value,
+  })
   download(`${t.path.replace(/[^\w.-]+/g, '_')}.csv`, toCsv(columns, rows))
 }
 
@@ -485,9 +501,9 @@ onMounted(() => {
           :result="result"
           :type="target.type"
           :single="!target.collection"
-          :select="query.select"
-          :expand="query.expand"
-          :group="query.group"
+          :select="(shownQuery ?? query).select"
+          :expand="(shownQuery ?? query).expand"
+          :group="(shownQuery ?? query).group"
           :model="model"
           :client="client"
           :offset="offset"

@@ -203,3 +203,11 @@
 .oq-chart__bar--dim .oq-chart__mark { opacity: 0.35; }
 .oq-chart__bar:hover .oq-chart__value { fill: var(--oq-ink); font-weight: 600; }
 .oq-views { align-self: flex-start; }
+
+/* Entries of an expanded to-many link, beneath their row */
+.oq-table__nested > td { padding: 0 0 0 1.5rem; background: var(--oq-sunken); }
+/* As wide as its own columns, and kept in view while the wide outer table scrolls sideways */
+.oq-nested { position: sticky; left: 1.5rem; display: inline-block; padding: 0.4rem 0.6rem 0.6rem 0; }
+.oq-nested__title { font-weight: 600; font-size: 0.8em; margin-bottom: 0.25rem; }
+.oq-table--nested { width: auto; background: var(--oq-surface); border: 1px solid var(--oq-line); border-radius: 6px; }
+.oq-table--nested th { position: static; }
