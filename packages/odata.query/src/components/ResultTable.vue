@@ -1,12 +1,14 @@
 <script setup lang="ts">
-/** One page of results as a table, with paging below it. */
+/** One page of results as a table, with paging above it. */
 import { computed } from 'vue'
-import type { EntitySetModel, QueryResult } from '../../../odata.core/src/types'
+import type { EntitySetModel, ExpandItem, QueryResult, ServiceModel } from '../../../odata.core/src/types'
 
 const props = defineProps<{
   result: QueryResult
   entitySet: EntitySetModel
   select: string[]
+  expand: ExpandItem[]
+  model: ServiceModel
   /** Rows before this page */
   offset: number
   hasPrevious: boolean
@@ -15,26 +17,75 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ page: [direction: 1 | -1] }>()
 
-/**
- * The selected columns, in the order of the type; without `$select` what the
- * rows carry, key first. Annotations (`@odata.etag`, …) are not data.
- */
-const columns = computed(() => {
-  const declared = props.entitySet.entityType.properties.map((p) => p.name)
-  if (props.select.length > 0) return declared.filter((n) => props.select.includes(n))
-  const present = new Set<string>()
-  for (const row of props.result.rows.slice(0, 100)) {
-    for (const k of Object.keys(row)) if (!k.includes('@')) present.add(k)
-  }
-  const ordered = declared.filter((n) => present.has(n))
-  return [...ordered, ...[...present].filter((n) => !declared.includes(n))]
-})
+interface Column {
+  key: string
+  /** The text in the cell */
+  text: (row: Record<string, unknown>) => string
+  /** The full value on hover — for a list, the list */
+  title: (row: Record<string, unknown>) => string
+}
 
 function cell(value: unknown): string {
   if (value === null || value === undefined) return ''
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
+
+/** The rows' own keys, sampled — what a server sends without `$select`. */
+function present(rows: readonly Record<string, unknown>[]): Set<string> {
+  const keys = new Set<string>()
+  for (const row of rows.slice(0, 100)) for (const k of Object.keys(row)) if (!k.includes('@')) keys.add(k)
+  return keys
+}
+
+/**
+ * The selected columns, in the order of the type; without `$select` what the
+ * rows carry. Annotations (`@odata.etag`, …) are not data.
+ *
+ * Expanded links follow. A to-one link spreads into one column per property
+ * (`Category/Name`); a to-many link is one column with the number of
+ * entries, the entries themselves on hover.
+ */
+const columns = computed<Column[]>(() => {
+  const type = props.entitySet.entityType
+  const expanded = new Set(props.expand.map((e) => e.navigation))
+  const declared = type.properties.map((p) => p.name)
+  const keys = present(props.result.rows)
+
+  const isLink = (n: string) => expanded.has(n) || type.navigationProperties.some((nav) => nav.name === n)
+  const own =
+    props.select.length > 0
+      ? declared.filter((n) => props.select.includes(n))
+      : [...declared.filter((n) => keys.has(n)), ...[...keys].filter((n) => !declared.includes(n) && !isLink(n))]
+  const out: Column[] = own.map((k) => ({ key: k, text: (r) => cell(r[k]), title: (r) => cell(r[k]) }))
+
+  for (const item of props.expand) {
+    const nav = type.navigationProperties.find((n) => n.name === item.navigation)
+    if (!nav) continue
+    if (nav.collection) {
+      out.push({
+        key: nav.name,
+        text: (r) => (Array.isArray(r[nav.name]) ? `${(r[nav.name] as unknown[]).length} Einträge` : ''),
+        title: (r) => cell(r[nav.name]),
+      })
+      continue
+    }
+    const target = props.model.entityTypes.get(nav.target)
+    const linked = props.result.rows
+      .map((r) => r[nav.name])
+      .filter((v): v is Record<string, unknown> => !!v && typeof v === 'object')
+    const linkedKeys = present(linked)
+    const names =
+      item.select.length > 0
+        ? item.select
+        : (target?.properties.map((p) => p.name).filter((n) => linkedKeys.has(n)) ?? [...linkedKeys])
+    for (const name of names) {
+      const value = (r: Record<string, unknown>) => (r[nav.name] as Record<string, unknown> | null | undefined)?.[name]
+      out.push({ key: `${nav.name}/${name}`, text: (r) => cell(value(r)), title: (r) => cell(value(r)) })
+    }
+  }
+  return out
+})
 
 const from = computed(() => props.offset + 1)
 const to = computed(() => props.offset + props.result.rows.length)
@@ -60,12 +111,12 @@ const total = computed(() => (props.result.count !== null && props.result.count 
       <table class="oq-table">
         <thead>
           <tr>
-            <th v-for="c in columns" :key="c">{{ c }}</th>
+            <th v-for="c in columns" :key="c.key">{{ c.key }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="(row, i) in result.rows" :key="i">
-            <td v-for="c in columns" :key="c" :title="cell(row[c])">{{ cell(row[c]) }}</td>
+            <td v-for="c in columns" :key="c.key" :title="c.title(row)">{{ c.text(row) }}</td>
           </tr>
         </tbody>
       </table>

@@ -11,7 +11,17 @@ import { ODATA_CLIENT } from './types'
 
 export { client, ODataRequestError } from './client'
 export { parseMetadata } from './metadata'
-export { buildUrl, emptyQuery, filterExpression, literal, normalizeServiceRoot, QueryError } from './query'
+export {
+  buildUrl,
+  completeQuery,
+  emptyQuery,
+  filterExpression,
+  literal,
+  normalizeServiceRoot,
+  propertyPaths,
+  QueryError,
+  resolvePath,
+} from './query'
 export * from './types'
 
 export function activate(context: ModuleContext): void {

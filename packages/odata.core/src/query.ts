@@ -5,7 +5,15 @@
  * Values are encoded per the Edm type of their property, so a user typing
  * `O'Brien` or `2024-01-31` gets a valid literal rather than a 400.
  */
-import type { EntitySetModel, FilterCondition, PropertyModel, QueryState, ServiceModel } from './types'
+import type {
+  EntitySetModel,
+  EntityTypeModel,
+  FilterCondition,
+  PropertyModel,
+  PropertyPath,
+  QueryState,
+  ServiceModel,
+} from './types'
 
 /** A value that does not fit the type of its property. */
 export class QueryError extends Error {
@@ -19,7 +27,23 @@ const INTEGER = new Set(['Edm.Byte', 'Edm.SByte', 'Edm.Int16', 'Edm.Int32', 'Edm
 const DECIMAL = new Set(['Edm.Decimal', 'Edm.Double', 'Edm.Single'])
 
 export function emptyQuery(entitySet: string): QueryState {
-  return { entitySet, select: [], filters: [], join: 'and', rawFilter: '', orderBy: [], top: 50, skip: 0, count: true }
+  return {
+    entitySet,
+    select: [],
+    filters: [],
+    join: 'and',
+    rawFilter: '',
+    orderBy: [],
+    expand: [],
+    top: 50,
+    skip: 0,
+    count: true,
+  }
+}
+
+/** A query from an older link, or one a host wrote by hand, made whole. */
+export function completeQuery(partial: Partial<QueryState> & { entitySet: string }): QueryState {
+  return { ...emptyQuery(partial.entitySet), ...partial }
 }
 
 export function normalizeServiceRoot(url: string): string {
@@ -37,12 +61,19 @@ export function buildUrl(serviceRoot: string, model: ServiceModel, state: QueryS
   const options: [string, string][] = []
   if (state.select.length > 0) options.push(['$select', state.select.join(',')])
 
-  const filter = filterExpression(set, state)
+  const filter = filterExpression(model, set, state)
   if (filter) options.push(['$filter', filter])
 
   if (state.orderBy.length > 0) {
-    options.push(['$orderby', state.orderBy.map((o) => (o.descending ? `${o.property} desc` : o.property)).join(',')])
+    const order = state.orderBy.map((o) => {
+      const p = resolvePath(model, set.entityType, o.property)
+      return o.descending ? `${p.name} desc` : p.name
+    })
+    options.push(['$orderby', order.join(',')])
   }
+
+  const expand = expandOption(model, set.entityType, state)
+  if (expand) options.push(['$expand', expand])
   if (state.top !== null) {
     if (!Number.isInteger(state.top) || state.top < 0) throw new QueryError('$top muss eine ganze Zahl ≥ 0 sein')
     options.push(['$top', String(state.top)])
@@ -62,13 +93,21 @@ export function buildUrl(serviceRoot: string, model: ServiceModel, state: QueryS
  * expressions are made of readable — the URL is meant to be copied and read.
  */
 function encodeOption(value: string): string {
-  return encodeURIComponent(value).replace(/%2C/g, ',').replace(/%2F/g, '/').replace(/%3A/g, ':').replace(/%40/g, '@')
+  // `=` and `$` are safe inside a value — servers split a parameter at its
+  // first `=` — and keep `$expand=Nav($select=a)` readable.
+  return encodeURIComponent(value)
+    .replace(/%2C/g, ',')
+    .replace(/%2F/g, '/')
+    .replace(/%3A/g, ':')
+    .replace(/%40/g, '@')
+    .replace(/%24/g, '$')
+    .replace(/%3D/g, '=')
 }
 
-export function filterExpression(set: EntitySetModel, state: QueryState): string {
+export function filterExpression(model: ServiceModel, set: EntitySetModel, state: QueryState): string {
   const conditions = state.filters
     .filter((f) => f.property)
-    .map((f) => condition(property(set, f.property), f))
+    .map((f) => condition(resolvePath(model, set.entityType, f.property), f))
   const built =
     conditions.length === 0 ? '' : conditions.length === 1 ? conditions[0] : conditions.join(` ${state.join} `)
   const raw = state.rawFilter.trim()
@@ -76,11 +115,65 @@ export function filterExpression(set: EntitySetModel, state: QueryState): string
   return built || raw
 }
 
-function property(set: EntitySetModel, name: string): PropertyModel {
-  const p = set.entityType.properties.find((x) => x.name === name)
-  if (!p) throw new QueryError(`„${name}“ ist keine Eigenschaft von ${set.name}`)
-  if (p.structured) throw new QueryError(`„${name}“ ist strukturiert und lässt sich so nicht filtern`)
-  return p
+/**
+ * The property a path names, as a model whose `name` is the whole path — so
+ * conditions and messages carry `Category/Name`, not just `Name`.
+ *
+ * Every step but the last has to be a to-one navigation property: a to-many
+ * one has no single value to compare, that takes `any`/`all`, which the raw
+ * filter field is for.
+ */
+export function resolvePath(model: ServiceModel, type: EntityTypeModel, path: string): PropertyModel {
+  const steps = path.split('/')
+  let current = type
+  for (const step of steps.slice(0, -1)) {
+    const nav = current.navigationProperties.find((n) => n.name === step)
+    if (!nav) throw new QueryError(`„${step}“ ist keine Verknüpfung von ${current.name}`)
+    if (nav.collection) {
+      throw new QueryError(`„${step}“ verweist auf mehrere Einträge — dafür any/all im eigenen Ausdruck`)
+    }
+    const next = model.entityTypes.get(nav.target)
+    if (!next) throw new QueryError(`Der Zieltyp ${nav.target} von „${step}“ fehlt in $metadata`)
+    current = next
+  }
+  const last = steps[steps.length - 1]
+  const p = current.properties.find((x) => x.name === last)
+  if (!p) throw new QueryError(`„${path}“ ist keine Eigenschaft von ${type.name}`)
+  if (p.structured) throw new QueryError(`„${path}“ ist strukturiert und lässt sich so nicht vergleichen`)
+  return { ...p, name: path }
+}
+
+export function propertyPaths(model: ServiceModel, type: EntityTypeModel, depth = 2): PropertyPath[] {
+  const out: PropertyPath[] = []
+  const walk = (t: EntityTypeModel, via: string[], seen: Set<string>) => {
+    for (const p of t.properties) {
+      if (!p.structured) out.push({ path: [...via, p.name].join('/'), via, property: p })
+    }
+    if (via.length >= depth) return
+    for (const nav of t.navigationProperties) {
+      const target = model.entityTypes.get(nav.target)
+      // To-many steps cannot be compared through; a type already on the way would loop.
+      if (nav.collection || !target || seen.has(target.name)) continue
+      walk(target, [...via, nav.name], new Set(seen).add(target.name))
+    }
+  }
+  walk(type, [], new Set([type.name]))
+  return out
+}
+
+/** `Category($select=Name,Description),Orders` — one level, each with its own `$select`. */
+function expandOption(model: ServiceModel, type: EntityTypeModel, state: QueryState): string {
+  return state.expand
+    .map((e) => {
+      const nav = type.navigationProperties.find((n) => n.name === e.navigation)
+      if (!nav) throw new QueryError(`„${e.navigation}“ ist keine Verknüpfung von ${type.name}`)
+      if (e.select.length === 0) return nav.name
+      const target = model.entityTypes.get(nav.target)
+      const unknown = e.select.filter((s) => !target?.properties.some((p) => p.name === s))
+      if (unknown.length > 0) throw new QueryError(`${nav.target} hat keine Eigenschaft ${unknown.join(', ')}`)
+      return `${nav.name}($select=${e.select.join(',')})`
+    })
+    .join(',')
 }
 
 function condition(p: PropertyModel, f: FilterCondition): string {
@@ -122,6 +215,11 @@ export function literal(p: PropertyModel, value: string): string {
       return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fail('kein Datum (JJJJ-MM-TT)')
     case 'Edm.DateTimeOffset':
       if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return `${v}T00:00:00Z`
+      // A datetime-local field has no zone: it shows the browser's local time, so that is what it means.
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v)) {
+        const local = new Date(v)
+        return Number.isNaN(local.getTime()) ? fail('kein Zeitpunkt') : local.toISOString().replace('.000Z', 'Z')
+      }
       return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(v)
         ? v
         : fail('kein Zeitpunkt (JJJJ-MM-TTThh:mm:ssZ)')

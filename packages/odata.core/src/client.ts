@@ -6,7 +6,7 @@
  * status 0, and the message says what that usually means.
  */
 import { parseMetadata } from './metadata'
-import { buildUrl, emptyQuery, normalizeServiceRoot } from './query'
+import { buildUrl, completeQuery, emptyQuery, normalizeServiceRoot, propertyPaths } from './query'
 import type { ODataClient, ODataFailure, QueryResult, ServiceModel } from './types'
 
 export class ODataRequestError extends Error implements ODataFailure {
@@ -94,4 +94,6 @@ export const client: ODataClient = {
   buildUrl,
   execute,
   emptyQuery,
+  completeQuery,
+  propertyPaths,
 }

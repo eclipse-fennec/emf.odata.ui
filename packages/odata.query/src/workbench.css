@@ -125,6 +125,11 @@
 .oq-chip input { display: none; }
 .oq-chip--on { border-color: var(--oq-accent); color: var(--oq-accent); background: var(--oq-sunken); }
 .oq-key { font-size: 0.75em; }
+.oq-chip--small { font-size: 0.8em; padding: 0.1rem 0.5rem; }
+
+/* One row per expanded link: its name, then the columns to take from it. */
+.oq-expand { display: flex; gap: 0.5rem; align-items: baseline; padding-left: 0.5rem; border-left: 2px solid var(--oq-line); }
+.oq-expand__name { font-weight: 600; white-space: nowrap; }
 
 /* URL */
 .oq-url { display: flex; gap: 0.4rem; align-items: stretch; }

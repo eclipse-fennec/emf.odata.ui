@@ -32,10 +32,8 @@ function readQuery(): QueryLike | undefined {
     }
   }
   const set = params.get('set')
-  // Only the set: the workbench fills in the rest of an empty query.
-  return set
-    ? { entitySet: set, select: [], filters: [], join: 'and', rawFilter: '', orderBy: [], top: 50, skip: 0, count: true }
-    : undefined
+  // Only the set: the workbench completes the rest of the query.
+  return set ? { entitySet: set } : undefined
 }
 
 function write(change: Record<string, string | null>) {

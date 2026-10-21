@@ -20,12 +20,21 @@ export interface PropertyModel {
   readonly structured: boolean
 }
 
+/** A navigation property: a link to another entity type. */
+export interface NavigationModel {
+  readonly name: string
+  /** Qualified entity type at the other end — look it up in `ServiceModel.entityTypes` */
+  readonly target: string
+  /** To-many: cannot be stepped through in a path, only expanded or used with any/all */
+  readonly collection: boolean
+}
+
 export interface EntityTypeModel {
   /** Qualified with the schema namespace */
   readonly name: string
   readonly key: readonly string[]
   readonly properties: readonly PropertyModel[]
-  readonly navigationProperties: readonly string[]
+  readonly navigationProperties: readonly NavigationModel[]
 }
 
 export interface EntitySetModel {
@@ -37,6 +46,20 @@ export interface ServiceModel {
   /** `4.0`, `4.01` — from the metadata document */
   readonly version: string
   readonly entitySets: readonly EntitySetModel[]
+  /** Every entity type by qualified name — the targets of navigation properties */
+  readonly entityTypes: ReadonlyMap<string, EntityTypeModel>
+}
+
+/**
+ * A property reachable from an entity type, directly or through to-one
+ * navigation properties: `Name`, `Category/Name`, `Supplier/Address/City`.
+ */
+export interface PropertyPath {
+  /** As it goes into `$filter` and `$orderby` */
+  readonly path: string
+  /** The navigation steps before the property, empty for a direct one */
+  readonly via: readonly string[]
+  readonly property: PropertyModel
 }
 
 /* -------------------------------------------------------------------- query */
@@ -47,6 +70,7 @@ export type NullOperator = 'null' | 'notnull'
 export type FilterOperator = CompareOperator | FunctionOperator | NullOperator
 
 export interface FilterCondition {
+  /** A property or a path through to-one navigation, `Category/Name` */
   property: string
   operator: FilterOperator
   /** As typed by the user; encoded per the property's Edm type */
@@ -56,6 +80,12 @@ export interface FilterCondition {
 export interface OrderBy {
   property: string
   descending: boolean
+}
+
+/** One `$expand` item, with its own `$select` (empty: all properties). */
+export interface ExpandItem {
+  navigation: string
+  select: string[]
 }
 
 /**
@@ -71,6 +101,8 @@ export interface QueryState {
   /** A hand-written `$filter` expression, and-ed with the conditions */
   rawFilter: string
   orderBy: OrderBy[]
+  /** Related entities to load along, `$expand` */
+  expand: ExpandItem[]
   /** `null` leaves paging to the server */
   top: number | null
   skip: number
@@ -109,6 +141,14 @@ export interface ODataClient {
   buildUrl(serviceRoot: string, model: ServiceModel, state: QueryState): string
   execute(url: string): Promise<QueryResult>
   emptyQuery(entitySet: string): QueryState
+  /** Fills in what an older or hand-made query lacks */
+  completeQuery(partial: Partial<QueryState> & { entitySet: string }): QueryState
+  /**
+   * The comparable properties of a type and of the types behind its to-one
+   * navigation properties, up to `depth` steps — what `$filter` and
+   * `$orderby` can name. Cycles are not followed.
+   */
+  propertyPaths(model: ServiceModel, type: EntityTypeModel, depth?: number): PropertyPath[]
 }
 
 export const ODATA_CLIENT = 'odata.client'

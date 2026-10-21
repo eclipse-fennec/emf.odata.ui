@@ -6,7 +6,7 @@
  * plenty of servers (Northwind, TripPin, SAP) only speak XML and answer with
  * it regardless — the body decides, not the request.
  */
-import type { EntitySetModel, EntityTypeModel, PropertyModel, ServiceModel } from './types'
+import type { EntitySetModel, EntityTypeModel, NavigationModel, PropertyModel, ServiceModel } from './types'
 
 /** What both representations are read into before the sets are resolved. */
 interface RawType {
@@ -14,7 +14,8 @@ interface RawType {
   baseType?: string
   key: string[]
   properties: { name: string; type: string; nullable: boolean }[]
-  navigation: string[]
+  /** `type` may be `Collection(…)` */
+  navigation: { name: string; type: string }[]
 }
 
 interface RawSchema {
@@ -60,7 +61,10 @@ function readXml(xml: string): RawSchema {
           type: p.getAttribute('Type') ?? 'Edm.String',
           nullable: p.getAttribute('Nullable') !== 'false',
         })),
-        navigation: children(el, 'NavigationProperty').map((n) => n.getAttribute('Name') ?? ''),
+        navigation: children(el, 'NavigationProperty').map((n) => ({
+          name: n.getAttribute('Name') ?? '',
+          type: n.getAttribute('Type') ?? '',
+        })),
       })
     }
     for (const el of children(schema, 'ComplexType')) raw.complexTypes.add(`${ns}.${el.getAttribute('Name')}`)
@@ -121,7 +125,9 @@ function readJson(doc: JsonObject): RawSchema {
                 // Unlike XML, an absent $Nullable means false in CSDL JSON.
                 nullable: m.$Nullable === true,
               })),
-            navigation: members.filter(([, m]) => m.$Kind === 'NavigationProperty').map(([n]) => n),
+            navigation: members
+              .filter(([, m]) => m.$Kind === 'NavigationProperty')
+              .map(([n, m]) => ({ name: n, type: jsonType(m) })),
           })
           break
         }
@@ -202,12 +208,17 @@ function resolve(raw: RawSchema): ServiceModel {
         structured: element !== undefined || raw.complexTypes.has(t),
       }
     })
+    const navigation: NavigationModel[] = type.navigation.map((n) => {
+      const t = qualify(n.type)
+      const element = /^Collection\((.+)\)$/.exec(t)?.[1]
+      return { name: n.name, target: element ?? t, collection: element !== undefined }
+    })
     const model: EntityTypeModel = {
       name: qualified,
       // The key is declared once, on the root of the hierarchy.
       key: type.key.length > 0 ? type.key : (base?.key ?? []),
       properties: [...(base?.properties ?? []), ...own],
-      navigationProperties: [...(base?.navigationProperties ?? []), ...type.navigation],
+      navigationProperties: [...(base?.navigationProperties ?? []), ...navigation],
     }
     resolved.set(qualified, model)
     return model
@@ -219,5 +230,12 @@ function resolve(raw: RawSchema): ServiceModel {
     if (entityType) entitySets.push({ name: set.name, entityType })
   }
   entitySets.sort((a, b) => a.name.localeCompare(b.name))
-  return { version: raw.version, entitySets }
+
+  // Navigation targets need not be the type of any set; resolve them all.
+  const entityTypes = new Map<string, EntityTypeModel>()
+  for (const name of raw.entityTypes.keys()) {
+    const t = typeModel(name)
+    if (t) entityTypes.set(name, t)
+  }
+  return { version: raw.version, entitySets, entityTypes }
 }

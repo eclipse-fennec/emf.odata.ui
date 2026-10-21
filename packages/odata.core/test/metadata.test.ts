@@ -41,7 +41,11 @@ describe('parseMetadata — CSDL XML', () => {
     expect(people.entityType.name).toBe('Trippin.Model.Person')
     expect(people.entityType.key).toEqual(['Id'])
     expect(people.entityType.properties.map((p) => p.name)).toEqual(['Id', 'UserName', 'Gender', 'Emails', 'Home'])
-    expect(people.entityType.navigationProperties).toEqual(['Friends'])
+    expect(people.entityType.navigationProperties).toEqual([
+      { name: 'Friends', target: 'Trippin.Model.Person', collection: true },
+    ])
+    expect(model.entityTypes.get('Trippin.Model.Person')).toBe(people.entityType)
+    expect(model.entityTypes.has('Trippin.Model.Base')).toBe(true)
   })
 
   it('knows enums, collections and complex types', () => {
@@ -93,6 +97,8 @@ describe('parseMetadata — CSDL JSON', () => {
     expect(byName.ID.nullable).toBe(false)
     expect(byName.Color.enumMembers).toEqual(['Red', 'Green'])
     expect(byName.Tags).toMatchObject({ type: 'Collection(Edm.String)', structured: true })
-    expect(products.entityType.navigationProperties).toEqual(['Category'])
+    expect(products.entityType.navigationProperties).toEqual([
+      { name: 'Category', target: 'Shop.Category', collection: false },
+    ])
   })
 })

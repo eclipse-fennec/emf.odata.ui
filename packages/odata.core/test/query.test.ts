@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildUrl, emptyQuery, literal, normalizeServiceRoot, QueryError } from '../src/query'
-import type { PropertyModel, ServiceModel } from '../src/types'
+import { buildUrl, completeQuery, emptyQuery, literal, normalizeServiceRoot, propertyPaths, QueryError } from '../src/query'
+import type { EntityTypeModel, PropertyModel, ServiceModel } from '../src/types'
 
 const prop = (name: string, type: string, extra: Partial<PropertyModel> = {}): PropertyModel => ({
   name,
@@ -10,25 +10,37 @@ const prop = (name: string, type: string, extra: Partial<PropertyModel> = {}): P
   ...extra,
 })
 
+const category: EntityTypeModel = {
+  name: 'NS.Category',
+  key: ['Id'],
+  properties: [prop('Id', 'Edm.Int32', { nullable: false }), prop('Title', 'Edm.String')],
+  navigationProperties: [{ name: 'Members', target: 'NS.Person', collection: true }],
+}
+
+const person: EntityTypeModel = {
+  name: 'NS.Person',
+  key: ['Id'],
+  navigationProperties: [
+    { name: 'Category', target: 'NS.Category', collection: false },
+    { name: 'Friends', target: 'NS.Person', collection: true },
+    { name: 'Manager', target: 'NS.Person', collection: false },
+  ],
+  properties: [
+    prop('Id', 'Edm.Int32', { nullable: false }),
+    prop('Name', 'Edm.String'),
+    prop('Born', 'Edm.Date'),
+    prop('Gender', 'NS.Gender', { enumMembers: ['Male', 'Female'] }),
+    prop('Emails', 'Collection(Edm.String)', { structured: true }),
+  ],
+}
+
 const model: ServiceModel = {
   version: '4.01',
-  entitySets: [
-    {
-      name: 'People',
-      entityType: {
-        name: 'NS.Person',
-        key: ['Id'],
-        navigationProperties: [],
-        properties: [
-          prop('Id', 'Edm.Int32', { nullable: false }),
-          prop('Name', 'Edm.String'),
-          prop('Born', 'Edm.Date'),
-          prop('Gender', 'NS.Gender', { enumMembers: ['Male', 'Female'] }),
-          prop('Emails', 'Collection(Edm.String)', { structured: true }),
-        ],
-      },
-    },
-  ],
+  entitySets: [{ name: 'People', entityType: person }],
+  entityTypes: new Map([
+    [person.name, person],
+    [category.name, category],
+  ]),
 }
 
 describe('normalizeServiceRoot', () => {
@@ -84,6 +96,47 @@ describe('buildUrl', () => {
   })
 })
 
+describe('navigation', () => {
+  it('filters and orders through to-one navigation', () => {
+    const q = { ...emptyQuery('People'), top: null, count: false }
+    q.filters = [{ property: 'Category/Title', operator: 'eq', value: 'A' }]
+    q.orderBy = [{ property: 'Manager/Name', descending: false }]
+    expect(decodeURIComponent(buildUrl('https://x', model, q))).toBe(
+      "https://x/People?$filter=Category/Title eq 'A'&$orderby=Manager/Name",
+    )
+  })
+
+  it('refuses to step through to-many navigation', () => {
+    const q = emptyQuery('People')
+    q.filters = [{ property: 'Friends/Name', operator: 'eq', value: 'A' }]
+    expect(() => buildUrl('https://x', model, q)).toThrow(/any\/all/)
+  })
+
+  it('expands with and without a nested $select', () => {
+    const q = { ...emptyQuery('People'), top: null, count: false }
+    q.expand = [
+      { navigation: 'Category', select: ['Title'] },
+      { navigation: 'Friends', select: [] },
+    ]
+    expect(buildUrl('https://x', model, q)).toBe('https://x/People?$expand=Category($select=Title),Friends')
+    q.expand = [{ navigation: 'Category', select: ['Nope'] }]
+    expect(() => buildUrl('https://x', model, q)).toThrow(/Nope/)
+  })
+
+  it('lists reachable paths, to-one only and without cycles', () => {
+    const paths = propertyPaths(model, person).map((p) => p.path)
+    expect(paths).toContain('Name')
+    expect(paths).toContain('Category/Title')
+    expect(paths).not.toContain('Emails')
+    // Manager is a Person again: that would loop, and Friends is to-many.
+    expect(paths.some((p) => p.startsWith('Manager/') || p.startsWith('Friends/'))).toBe(false)
+  })
+
+  it('completes a query from an older link', () => {
+    expect(completeQuery({ entitySet: 'People', top: 5 })).toMatchObject({ entitySet: 'People', top: 5, expand: [] })
+  })
+})
+
 describe('literal', () => {
   it.each([
     ['Edm.String', "it's", "'it''s'"],
@@ -97,6 +150,11 @@ describe('literal', () => {
     ['Edm.Duration', 'PT1H', "duration'PT1H'"],
     ['Edm.Guid', '01234567-89ab-cdef-0123-456789abcdef', '01234567-89ab-cdef-0123-456789abcdef'],
   ])('%s %s → %s', (type, value, out) => expect(literal(prop('P', type), value)).toBe(out))
+
+  it('reads a zone-less datetime-local value as local time', () => {
+    const out = literal(prop('P', 'Edm.DateTimeOffset'), '2024-02-29T10:30')
+    expect(out).toBe(new Date('2024-02-29T10:30').toISOString().replace('.000Z', 'Z'))
+  })
 
   it('qualifies enum members and rejects unknown ones', () => {
     const gender = prop('Gender', 'NS.Gender', { enumMembers: ['Male', 'Female'] })

@@ -33,6 +33,10 @@ const runError = ref<ODataFailure | null>(null)
 const setFilter = ref('')
 
 const entitySet = computed(() => model.value?.entitySets.find((s) => s.name === query.value?.entitySet) ?? null)
+/** What filter and sort can name: the set's own properties and those behind its to-one links. */
+const paths = computed(() =>
+  model.value && entitySet.value ? props.client.propertyPaths(model.value, entitySet.value.entityType) : [],
+)
 const visibleSets = computed(() => {
   const q = setFilter.value.trim().toLowerCase()
   const sets = model.value?.entitySets ?? []
@@ -64,7 +68,8 @@ async function loadService(initial?: QueryState) {
     emit('update:serviceUrl', root)
     const wanted = initial && model.value.entitySets.some((s) => s.name === initial.entitySet) ? initial : null
     if (wanted) {
-      query.value = structuredClone(toRaw(wanted))
+      // A link from before $expand existed lacks it; complete rather than break.
+      query.value = props.client.completeQuery(structuredClone(toRaw(wanted)))
       await run()
     }
   } catch (err) {
@@ -227,7 +232,14 @@ onMounted(() => {
       </aside>
 
       <section v-if="query && entitySet" class="oq-main">
-        <QueryBuilder v-model="query" :entity-set="entitySet" :running="running" @run="run()" />
+        <QueryBuilder
+          v-model="query"
+          :entity-set="entitySet"
+          :model="model"
+          :paths="paths"
+          :running="running"
+          @run="run()"
+        />
 
         <div class="oq-url">
           <code class="oq-url__text" :class="{ 'oq-url__text--invalid': built.error }">
@@ -246,6 +258,8 @@ onMounted(() => {
           :result="result"
           :entity-set="entitySet"
           :select="query.select"
+          :expand="query.expand"
+          :model="model"
           :offset="offset"
           :has-previous="pages.length > 1"
           :has-next="nextPage !== null"

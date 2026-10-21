@@ -1,8 +1,18 @@
 # emf.odata.ui
 
 A query workbench for OData v4 services: read `$metadata`, pick an entity set,
-shape `$select` / `$filter` / `$orderby` / `$top` / `$skip`, read the result as
-a table, copy the query URL. Read-only by construction.
+shape `$select` / `$expand` / `$filter` / `$orderby` / `$top` / `$skip`, read
+the result as a table, copy the query URL. Read-only by construction.
+
+- **Paths through links.** Filter and sort can name properties behind to-one
+  navigation properties (`Category/CategoryName`, two steps deep, cycles cut).
+  To-many links have no single value; they can be expanded, and filtered with
+  `any`/`all` in the raw expression field.
+- **`$expand` with its own `$select`.** A to-one link spreads into columns
+  (`Supplier/Country`), a to-many link shows its number of entries.
+- **Inputs by type.** Date, date-time, time, number, yes/no and enum values get
+  matching fields; a date-time without zone is taken as the browser's local
+  time and sent as UTC.
 
 It ships as **TSM bundles** ([`@eclipse-daanse/tsm`](https://www.npmjs.com/package/@eclipse-daanse/tsm))
 that load into three hosts:
