@@ -1,0 +1,13 @@
+{
+  "id": "odata.xdp",
+  "name": "OData for XDP",
+  "version": "0.1.0",
+  "description": "The OData query workbench as an XDP view",
+  "entry": "src/index.ts",
+  "dependencies": ["odata.query"],
+  "requiresService": [{ "id": "odata.workbench" }],
+  "provides": [{ "id": "xdp.view", "description": "View 'odata'" }],
+  "sharedDependencies": [
+    { "id": "vue", "versionRange": "^3.5.0" }
+  ]
+}

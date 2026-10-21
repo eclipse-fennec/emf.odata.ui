@@ -1,0 +1,18 @@
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f4f6f8; color: #1a1a2e; }
+
+.bar {
+  display: flex; align-items: center; gap: 0.7rem;
+  padding: 0.75rem 1.5rem; background: #1e3a5f; color: #fff;
+}
+.bar__logo { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.bar__title { font-size: 1.1rem; margin: 0; }
+.bar__hint { font-size: 0.8rem; opacity: 0.7; }
+
+.page { max-width: 1400px; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
+
+.boot-error { margin: 2rem; padding: 1rem; color: #b42318; white-space: pre-wrap; font-family: ui-monospace, monospace; }
+
+@media (max-width: 720px) {
+  .bar, .page { padding-left: 1rem; padding-right: 1rem; }
+}

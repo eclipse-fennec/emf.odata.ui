@@ -1,0 +1,17 @@
+{
+  "id": "odata.gene",
+  "name": "OData for Gene",
+  "version": "0.1.0",
+  "description": "The OData query workbench as a Gene perspective",
+  "entry": "src/index.ts",
+  "dependencies": [
+    "odata.query",
+    "ui-perspectives"
+  ],
+  "sharedDependencies": [
+    {
+      "id": "vue",
+      "versionRange": "^3.5.0"
+    }
+  ]
+}

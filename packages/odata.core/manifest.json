@@ -1,0 +1,14 @@
+{
+  "id": "odata.core",
+  "name": "OData Core",
+  "version": "0.1.0",
+  "description": "Reads $metadata and builds and runs read-only OData queries",
+  "entry": "src/index.ts",
+  "provides": [
+    {
+      "id": "odata.client",
+      "description": "OData client: $metadata, query URLs, requests"
+    }
+  ],
+  "sharedDependencies": []
+}

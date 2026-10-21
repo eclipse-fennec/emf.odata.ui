@@ -1,0 +1,15 @@
+{
+  "id": "odata.query",
+  "name": "OData Query",
+  "version": "0.1.0",
+  "description": "Query workbench for OData services: entity sets, query builder, result table",
+  "entry": "src/index.ts",
+  "dependencies": ["odata.core"],
+  "requiresService": [{ "id": "odata.client" }],
+  "provides": [
+    { "id": "odata.workbench", "description": "The query workbench as a bound Vue component" }
+  ],
+  "sharedDependencies": [
+    { "id": "vue", "versionRange": "^3.5.0" }
+  ]
+}

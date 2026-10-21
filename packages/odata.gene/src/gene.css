@@ -1,0 +1,47 @@
+/* Gene's tab area has no padding of its own and scrolls nothing. */
+.oq-gene {
+  height: 100%;
+  overflow: auto;
+  padding: 1rem;
+}
+
+/* The navigator follows Gene's sidebar look: PrimeVue tokens, compact rows. */
+.oq-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  font-size: 0.8125rem;
+  color: var(--p-text-color, inherit);
+}
+.oq-nav__open { display: flex; gap: 0.3rem; }
+.oq-nav__open input {
+  flex: 1; min-width: 0; font: inherit; color: inherit;
+  background: var(--p-inputtext-background, transparent);
+  border: 1px solid var(--p-content-border-color, #444); border-radius: 4px; padding: 0.3rem 0.45rem;
+}
+.oq-nav__open button,
+.oq-nav__forget {
+  font: inherit; color: inherit; background: none; cursor: pointer;
+  border: 1px solid var(--p-content-border-color, #444); border-radius: 4px; padding: 0.25rem 0.45rem;
+}
+.oq-nav__open button:disabled { opacity: 0.5; cursor: default; }
+.oq-nav__head {
+  font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--p-text-muted-color, #888); margin-top: 0.3rem;
+}
+.oq-nav__list { list-style: none; margin: 0; padding: 0; }
+.oq-nav__list li { display: flex; align-items: center; border-radius: 4px; }
+.oq-nav__list li:hover { background: var(--p-content-hover-background, rgba(255, 255, 255, 0.05)); }
+.oq-nav__item--active { background: var(--p-highlight-background, rgba(59, 130, 246, 0.15)); }
+.oq-nav__item {
+  flex: 1; min-width: 0; display: flex; gap: 0.5rem; align-items: center; text-align: left;
+  font: inherit; color: inherit; background: none; border: none; padding: 0.35rem 0.4rem; cursor: pointer;
+}
+.oq-nav__item .pi { color: var(--p-primary-color, #3b82f6); }
+.oq-nav__text { display: flex; flex-direction: column; min-width: 0; }
+.oq-nav__path, .oq-nav__host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oq-nav__host { font-size: 0.7rem; color: var(--p-text-muted-color, #888); }
+.oq-nav__forget { border: none; opacity: 0; padding: 0.2rem 0.4rem; }
+.oq-nav__list li:hover .oq-nav__forget { opacity: 0.7; }
+.oq-nav__empty { color: var(--p-text-muted-color, #888); line-height: 1.4; margin: 0; }

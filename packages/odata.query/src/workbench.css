@@ -1,0 +1,150 @@
+/*
+ * The workbench takes its colours from whoever hosts it.
+ *
+ * Each token falls back through the hosts it knows: XDP's design tokens
+ * (--accent, --ink, …), then PrimeVue's in Gene (--p-…), then a plain
+ * default for the standalone app. Everything is scoped under .oq so nothing
+ * leaks into the host.
+ */
+.oq {
+  --oq-accent: var(--accent, var(--p-primary-color, #2563eb));
+  --oq-on-accent: var(--p-primary-contrast-color, #fff);
+  --oq-ink: var(--ink, var(--p-text-color, #1a1a2e));
+  --oq-muted: var(--muted, var(--p-text-muted-color, #667085));
+  --oq-surface: var(--surface, var(--p-content-background, #fff));
+  --oq-sunken: var(--sunken, var(--p-content-hover-background, #f4f6f8));
+  --oq-line: var(--line, var(--p-content-border-color, #d8dde3));
+  --oq-crit: var(--crit, #b42318);
+  --oq-mono: var(--mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
+  --oq-sans: var(--sans, system-ui, -apple-system, 'Segoe UI', sans-serif);
+
+  font-family: var(--oq-sans);
+  font-size: 0.875rem;
+  color: var(--oq-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.oq *,
+.oq *::before,
+.oq *::after {
+  box-sizing: border-box;
+}
+
+.oq-muted { color: var(--oq-muted); font-weight: normal; }
+.oq-hint { padding: 2rem 0; }
+
+/* Controls */
+.oq-input {
+  font: inherit;
+  color: inherit;
+  background: var(--oq-surface);
+  border: 1px solid var(--oq-line);
+  border-radius: 6px;
+  padding: 0.35rem 0.55rem;
+  min-width: 0;
+}
+.oq-input:focus { outline: 2px solid var(--oq-accent); outline-offset: -1px; }
+.oq-input--narrow { flex: 0 0 auto; }
+.oq-input--number { width: 6.5rem; }
+
+.oq-button {
+  font: inherit;
+  color: inherit;
+  background: var(--oq-surface);
+  border: 1px solid var(--oq-line);
+  border-radius: 6px;
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.oq-button:hover:not(:disabled) { border-color: var(--oq-accent); color: var(--oq-accent); }
+.oq-button:disabled { opacity: 0.5; cursor: default; }
+.oq-button--primary { background: var(--oq-accent); border-color: var(--oq-accent); color: var(--oq-on-accent); }
+.oq-button--primary:hover:not(:disabled) { color: var(--oq-on-accent); filter: brightness(1.08); }
+.oq-button--icon { padding: 0.35rem 0.6rem; }
+
+.oq-error {
+  border: 1px solid var(--oq-crit);
+  border-left-width: 4px;
+  border-radius: 6px;
+  padding: 0.6rem 0.8rem;
+  color: var(--oq-crit);
+  background: var(--oq-surface);
+  overflow-wrap: anywhere;
+}
+.oq-error__url { display: block; margin-top: 0.3rem; font-family: var(--oq-mono); font-size: 0.8em; color: var(--oq-muted); }
+
+/* Service */
+.oq-service { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.oq-service__label { font-weight: 600; }
+.oq-service__input { flex: 1 1 20rem; font-family: var(--oq-mono); }
+
+/* Layout */
+.oq-body { display: flex; gap: 1rem; align-items: flex-start; min-width: 0; }
+.oq-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+
+.oq-sets { flex: 0 0 13rem; display: flex; flex-direction: column; gap: 0.4rem; position: sticky; top: 0.5rem; max-height: calc(100vh - 1rem); }
+.oq-sets__head { font-weight: 600; }
+.oq-sets__list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.oq-sets__item {
+  font: inherit; color: inherit; background: none; border: none; border-radius: 6px;
+  width: 100%; text-align: left; padding: 0.3rem 0.5rem; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.oq-sets__item:hover { background: var(--oq-sunken); }
+.oq-sets__item--active { background: var(--oq-accent); color: var(--oq-on-accent); }
+.oq-sets__item--active:hover { background: var(--oq-accent); }
+.oq-sets__version { font-size: 0.75rem; margin: 0.3rem 0 0; }
+
+@media (max-width: 720px) {
+  .oq-body { flex-direction: column; align-items: stretch; }
+  .oq-sets { position: static; flex: none; max-height: 12rem; }
+}
+
+/* Builder */
+.oq-builder { display: flex; flex-direction: column; gap: 0.6rem; }
+.oq-field { border: 1px solid var(--oq-line); border-radius: 8px; padding: 0.4rem 0.7rem 0.6rem; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.oq-field legend { font-weight: 600; padding: 0 0.3rem; display: flex; gap: 0.5rem; align-items: center; }
+.oq-join { display: inline-flex; gap: 0.6rem; font-weight: normal; }
+.oq-row { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.oq-row > .oq-input:not(.oq-input--narrow):not(.oq-input--number) { flex: 1 1 9rem; }
+.oq-raw { width: 100%; font-family: var(--oq-mono); resize: vertical; }
+.oq-paging { gap: 0.9rem; }
+.oq-paging label { display: inline-flex; gap: 0.35rem; align-items: center; }
+.oq-run { margin-left: auto; }
+
+.oq-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.oq-chip {
+  display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer;
+  border: 1px solid var(--oq-line); border-radius: 999px; padding: 0.15rem 0.6rem;
+}
+.oq-chip input { display: none; }
+.oq-chip--on { border-color: var(--oq-accent); color: var(--oq-accent); background: var(--oq-sunken); }
+.oq-key { font-size: 0.75em; }
+
+/* URL */
+.oq-url { display: flex; gap: 0.4rem; align-items: stretch; }
+.oq-url__text {
+  flex: 1; min-width: 0; font-family: var(--oq-mono); font-size: 0.8rem;
+  background: var(--oq-sunken); border: 1px solid var(--oq-line); border-radius: 6px;
+  padding: 0.4rem 0.6rem; overflow-wrap: anywhere;
+}
+.oq-url__text--invalid { color: var(--oq-crit); }
+
+/* Result */
+.oq-result { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.oq-result--busy { opacity: 0.6; }
+.oq-result__meta { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.oq-result__pager { display: inline-flex; gap: 0.4rem; }
+.oq-table-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--oq-line); border-radius: 8px; }
+.oq-table { border-collapse: collapse; width: 100%; font-size: 0.8125rem; }
+.oq-table th, .oq-table td {
+  text-align: left; padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--oq-line);
+  max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.oq-table th { position: sticky; top: 0; background: var(--oq-sunken); font-weight: 600; }
+.oq-table tbody tr:hover { background: var(--oq-sunken); }
