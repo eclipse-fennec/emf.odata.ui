@@ -33,6 +33,26 @@
   box-sizing: border-box;
 }
 
+/*
+ * Scrollbars: 6px, in the host's line colour, the track invisible — the set
+ * list, the rows and the panel scroll within the page and should not draw
+ * grey gutters through it. Blink and WebKit take any width only through the
+ * -webkit- rules, and ignore those once scrollbar-width is set; so the
+ * standard properties go to Firefox alone, whose narrowest is "thin".
+ */
+.oq { --oq-thumb: var(--line-2, var(--p-content-border-color, #c5cbd3)); --oq-thumb-hover: var(--muted, var(--p-text-muted-color, #98a2b3)); }
+.oq::-webkit-scrollbar, .oq ::-webkit-scrollbar { width: 6px; height: 6px; }
+.oq::-webkit-scrollbar-track, .oq ::-webkit-scrollbar-track { background: transparent; }
+.oq::-webkit-scrollbar-thumb, .oq ::-webkit-scrollbar-thumb { background: var(--oq-thumb); border-radius: 3px; }
+.oq::-webkit-scrollbar-thumb:hover, .oq ::-webkit-scrollbar-thumb:hover { background: var(--oq-thumb-hover); }
+.oq::-webkit-scrollbar-corner, .oq ::-webkit-scrollbar-corner { background: transparent; }
+@supports (-moz-appearance: none) {
+  .oq, .oq * { scrollbar-width: thin; scrollbar-color: var(--oq-thumb) transparent; }
+}
+
+/* Checkboxes and radios in the accent, not the browser's blue */
+.oq input[type='checkbox'], .oq input[type='radio'] { accent-color: var(--oq-accent); }
+
 .oq-muted { color: var(--oq-muted); font-weight: normal; }
 .oq-hint { padding: 2rem 0; }
 
@@ -95,84 +115,156 @@
 .oq-file { position: relative; overflow: hidden; }
 .oq-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 
-/* Service */
+/* Service: a form until one is open, then a single line */
 .oq-service { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .oq-service__label { font-weight: 600; }
 .oq-service__input { flex: 1 1 20rem; font-family: var(--oq-mono); }
+.oq-service__root {
+  font-family: var(--oq-mono); font-size: 0.8rem; background: var(--oq-sunken); border-radius: 6px;
+  padding: 0.2rem 0.55rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The open service's line in a host's bar (`serviceIn`) */
+.oq.oq-service-host { flex-direction: row; min-width: 0; }
+.oq-badge { font-size: 0.75rem; color: var(--oq-accent); background: var(--oq-sunken); border-radius: 999px; padding: 0.1rem 0.55rem; white-space: nowrap; }
+.oq-mono { font-family: var(--oq-mono); }
 
-/* Layout */
+/* Layout: the sets beside, the open set's head, query card and result below */
 .oq-body { display: flex; gap: 1rem; align-items: flex-start; min-width: 0; }
 .oq-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.75rem; }
 
-.oq-sets { flex: 0 0 13rem; display: flex; flex-direction: column; gap: 0.4rem; position: sticky; top: 0.5rem; max-height: calc(100vh - 1rem); }
-.oq-sets__head { font-weight: 600; }
+.oq-sets {
+  flex: 0 0 14rem; width: 14rem; min-width: 0; display: flex; flex-direction: column; gap: 0.4rem;
+  position: sticky; top: 0.5rem; max-height: calc(100vh - 1rem);
+}
+.oq-sets__head { display: flex; justify-content: space-between; font-weight: 600; }
 .oq-sets__list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
 .oq-sets__item {
   font: inherit; color: inherit; background: none; border: none; border-radius: 6px;
   width: 100%; text-align: left; padding: 0.3rem 0.5rem; cursor: pointer;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: flex; align-items: baseline; gap: 0.4rem; min-width: 0;
 }
+.oq-sets__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.oq-sets__type { font-size: 0.75em; color: var(--oq-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0; min-width: 2rem; }
 .oq-sets__item:hover { background: var(--oq-sunken); }
 .oq-sets__item--active { background: var(--oq-accent); color: var(--oq-on-accent); }
 .oq-sets__item--active:hover { background: var(--oq-accent); }
-.oq-sets__version { font-size: 0.75rem; margin: 0.3rem 0 0; }
+.oq-sets__item--active .oq-sets__type { color: inherit; opacity: 0.8; }
 
 @media (max-width: 720px) {
   .oq-body { flex-direction: column; align-items: stretch; }
-  .oq-sets { position: static; flex: none; max-height: 12rem; }
+  .oq-sets { position: static; flex: none; width: auto; max-height: 12rem; }
 }
 
-/* Builder */
-.oq-builder { display: flex; flex-direction: column; gap: 0.6rem; }
-.oq-field { border: 1px solid var(--oq-line); border-radius: 8px; padding: 0.4rem 0.7rem 0.6rem; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
-.oq-field legend { font-weight: 600; padding: 0 0.3rem; display: flex; gap: 0.5rem; align-items: center; }
-.oq-join { display: inline-flex; gap: 0.6rem; font-weight: normal; }
+.oq-head { display: flex; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
+.oq-head__title { margin-right: auto; display: flex; flex-direction: column; min-width: 0; }
+.oq-head__title h2 { margin: 0; font-size: 1.35rem; font-weight: 600; overflow-wrap: anywhere; }
+.oq-head__eyebrow { font-size: 0.8em; }
+.oq-head__meta { font-size: 0.65em; font-weight: normal; color: var(--oq-muted); margin-left: 0.4rem; }
+
+.oq-tabs { display: flex; gap: 0.25rem; }
+.oq-tab {
+  font: inherit; color: var(--oq-muted); background: none; border: none; border-radius: 6px;
+  padding: 0.35rem 0.75rem; cursor: pointer;
+}
+.oq-tab:hover { color: var(--oq-ink); background: var(--oq-sunken); }
+.oq-tab--on, .oq-tab--on:hover { color: var(--oq-accent); background: var(--oq-sunken); font-weight: 600; }
+
+/* The query card: one line per part, chips say what is set */
+.oq-builder {
+  display: flex; flex-direction: column; gap: 0.5rem;
+  border: 1px solid var(--oq-line); border-radius: 8px; padding: 0.7rem 0.9rem; background: var(--oq-surface);
+}
+.oq-line { display: flex; gap: 0.75rem; align-items: flex-start; min-width: 0; }
+.oq-line__label { flex: 0 0 6rem; color: var(--oq-muted); padding-top: 0.2rem; font-size: 0.9em; }
+.oq-line__hint { font-size: 0.85em; align-self: center; }
+.oq-line--actions { justify-content: flex-end; align-items: center; }
+.oq-actions { margin-left: auto; display: inline-flex; gap: 0.4rem; align-items: center; }
+.oq-line--actions .oq-muted { margin-right: auto; }
+@media (max-width: 560px) {
+  .oq-line { flex-direction: column; gap: 0.3rem; }
+  .oq-line__label { flex: none; }
+}
+
 .oq-row { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 .oq-row > .oq-input:not(.oq-input--narrow):not(.oq-input--number) { flex: 1 1 9rem; }
 .oq-raw { width: 100%; font-family: var(--oq-mono); resize: vertical; }
-.oq-paging { gap: 0.9rem; }
-.oq-paging label { display: inline-flex; gap: 0.35rem; align-items: center; }
-.oq-run { margin-left: auto; }
 
-.oq-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.oq-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; flex: 1; min-width: 0; }
+.oq-chips__join { font-size: 0.8em; }
 .oq-chip {
-  display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer;
+  font: inherit; color: inherit; background: var(--oq-surface);
+  display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; max-width: 100%;
   border: 1px solid var(--oq-line); border-radius: 999px; padding: 0.15rem 0.6rem;
 }
 .oq-chip input { display: none; }
 .oq-chip--on { border-color: var(--oq-accent); color: var(--oq-accent); background: var(--oq-sunken); }
+.oq-chip--add { border-style: dashed; color: var(--oq-muted); }
+.oq-chip--add:hover:not(:disabled) { color: var(--oq-accent); border-color: var(--oq-accent); }
+.oq-chip:disabled { opacity: 0.5; cursor: default; }
+.oq-chip__body {
+  font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.oq-chip__detail { opacity: 0.75; }
 .oq-key { font-size: 0.75em; }
-.oq-chip--small { font-size: 0.8em; padding: 0.1rem 0.5rem; }
-
-/* Grouping */
-.oq-label { font-weight: 600; }
-.oq-note { margin: 0; font-size: 0.8em; }
-.oq-input--alias { flex: 0 1 11rem; font-family: var(--oq-mono); }
 .oq-chip__remove {
   font: inherit; color: inherit; background: none; border: none; cursor: pointer;
   padding: 0 0 0 0.2rem; opacity: 0.7;
 }
 .oq-chip__remove:hover { opacity: 1; }
 
-/* One row per expanded link: its name, then the columns to take from it. */
-.oq-expand { display: flex; gap: 0.5rem; align-items: baseline; padding-left: 0.5rem; border-left: 2px solid var(--oq-line); }
-.oq-expand__name { font-weight: 600; white-space: nowrap; }
+.oq-label { font-weight: 600; }
+.oq-note { margin: 0; font-size: 0.8em; }
+.oq-button--ghost { border-color: transparent; background: none; }
+.oq-button--small { font-size: 0.8125rem; padding: 0.2rem 0.55rem; }
+.oq-button--add { border-style: dashed; align-self: flex-start; }
 
-/* URL */
-.oq-url { display: flex; gap: 0.4rem; align-items: stretch; }
+/* The side panel: one part of the query, edited on a copy */
+.oq-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.25); z-index: 40; }
+.oq-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(28rem, 100vw); z-index: 41;
+  display: flex; flex-direction: column; background: var(--oq-surface); color: var(--oq-ink);
+  border-left: 1px solid var(--oq-line); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.12);
+}
+.oq-panel__head { display: flex; align-items: flex-start; gap: 0.75rem; padding: 1rem 1.25rem 0.8rem; border-bottom: 1px solid var(--oq-line); }
+.oq-panel__title { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
+.oq-panel__title .oq-muted { font-size: 0.8em; font-family: var(--oq-mono); overflow-wrap: anywhere; }
+.oq-panel__title h2 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+.oq-panel__body { flex: 1; overflow: auto; padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+.oq-panel__foot { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 0.8rem 1.25rem; border-top: 1px solid var(--oq-line); }
+.oq-block { border: 1px solid var(--oq-line); border-radius: 8px; padding: 0.7rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.oq-block__head { display: flex; justify-content: space-between; align-items: center; }
+.oq-stack { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.oq-stack > .oq-muted { font-size: 0.85em; }
+.oq-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+
+/* URL, shown on demand beneath the result's head */
+.oq-url { display: flex; gap: 0.4rem; align-items: center; }
 .oq-url__text {
-  flex: 1; min-width: 0; font-family: var(--oq-mono); font-size: 0.8rem;
+  display: block; flex: 1; min-width: 0; font-family: var(--oq-mono); font-size: 0.8rem;
   background: var(--oq-sunken); border: 1px solid var(--oq-line); border-radius: 6px;
   padding: 0.4rem 0.6rem; overflow-wrap: anywhere;
 }
 .oq-url__text--invalid { color: var(--oq-crit); }
 
-/* Result */
-.oq-result { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+/* Result: one card — the head with paging, then the rows */
+.oq-result {
+  display: flex; flex-direction: column; min-width: 0;
+  border: 1px solid var(--oq-line); border-radius: 8px; background: var(--oq-surface); overflow: hidden;
+}
 .oq-result--busy { opacity: 0.6; }
-.oq-result__meta { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-.oq-result__pager { display: inline-flex; gap: 0.4rem; }
-.oq-table-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--oq-line); border-radius: 8px; }
+.oq-result__meta {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+  padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--oq-line);
+}
+.oq-result > .oq-url { padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--oq-line); }
+.oq-result__range { display: inline-flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; }
+.oq-result__range label { display: inline-flex; gap: 0.35rem; align-items: center; color: var(--oq-muted); }
+.oq-result__range .oq-input--number { width: 5.5rem; }
+.oq-result__pager { display: inline-flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.oq-pager { display: inline-flex; gap: 0.3rem; align-items: center; }
+.oq-pager__text { font-size: 0.85em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.oq-table-wrap { overflow: auto; max-height: 70vh; }
 .oq-table { border-collapse: collapse; width: 100%; font-size: 0.8125rem; }
 .oq-table th, .oq-table td {
   text-align: left; padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--oq-line);
@@ -181,6 +273,8 @@
 .oq-table th { position: sticky; top: 0; background: var(--oq-sunken); font-weight: 600; }
 .oq-table tbody tr:hover { background: var(--oq-sunken); }
 .oq-table td.oq-table__links { max-width: none; }
+.oq-table .oq-num { text-align: right; font-variant-numeric: tabular-nums; }
+.oq-table td.oq-dim { color: var(--oq-muted); }
 .oq-table__links .oq-link { margin-right: 0.6rem; font-size: 0.95em; }
 
 /* Table / chart switch */
@@ -191,7 +285,7 @@
 .oq-button--on { background: var(--oq-sunken); border-color: var(--oq-accent); color: var(--oq-accent); }
 
 /* Bar chart of grouped rows: marks in the accent, every text in ink */
-.oq-chart { display: flex; flex-direction: column; gap: 0.5rem; }
+.oq-chart { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.7rem; }
 .oq-chart__svg { width: 100%; height: auto; font-family: var(--oq-sans); font-size: 12px; }
 .oq-chart__grid line { stroke: var(--oq-line); stroke-width: 1; }
 .oq-chart__zero { stroke: var(--oq-muted); stroke-width: 1; }
@@ -202,7 +296,6 @@
 .oq-chart__hit { fill: transparent; }
 .oq-chart__bar--dim .oq-chart__mark { opacity: 0.35; }
 .oq-chart__bar:hover .oq-chart__value { fill: var(--oq-ink); font-weight: 600; }
-.oq-views { align-self: flex-start; }
 
 /* Entries of an expanded to-many link, beneath their row */
 .oq-table__nested > td { padding: 0 0 0 1.5rem; background: var(--oq-sunken); }
@@ -211,3 +304,24 @@
 .oq-nested__title { font-weight: 600; font-size: 0.8em; margin-bottom: 0.25rem; }
 .oq-table--nested { width: auto; background: var(--oq-surface); border: 1px solid var(--oq-line); border-radius: 6px; }
 .oq-table--nested th { position: static; }
+
+/*
+ * `oq--fill`: the workbench takes the height its host gives it and the page
+ * no longer scrolls — the set list and the rows scroll within, the result
+ * takes what the query card leaves. Set by a host that gives it a whole
+ * window (the standalone app); on a phone the page scrolls as before.
+ */
+@media (min-width: 721px) {
+  .oq.oq--fill:not(.oq-service-host) { height: 100%; min-height: 0; }
+  .oq.oq--fill .oq-body { flex: 1; min-height: 0; align-items: stretch; }
+  .oq.oq--fill .oq-sets { position: static; max-height: none; min-height: 0; }
+  .oq.oq--fill .oq-sets__list { flex: 1; min-height: 0; }
+  /* Should the query card grow tall, the column scrolls rather than squeezing the rows away */
+  .oq.oq--fill .oq-main { min-height: 0; overflow-y: auto; }
+  .oq.oq--fill .oq-main > * { flex-shrink: 0; }
+  .oq.oq--fill .oq-main > .oq-result { flex: 1 0 14rem; min-height: 14rem; }
+  .oq.oq--fill .oq-table-wrap { flex: 1; min-height: 0; max-height: none; }
+  .oq.oq--fill .oq-result > .oq-chart { flex: 1; min-height: 0; overflow: auto; }
+  .oq.oq--fill .oq-main > .oqd { flex: 1 0 20rem; min-height: 0; }
+  .oq.oq--fill .oqd__canvas { flex: 1; height: auto; min-height: 18rem; }
+}

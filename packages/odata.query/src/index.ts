@@ -11,6 +11,7 @@ import type { ODataClient } from '../../odata.core/src/types'
 import ODataWorkbench from './components/ODataWorkbench.vue'
 import { ODATA_WORKBENCH, type ODataWorkbenchService } from './types'
 import './workbench.css'
+import './xdp.css'
 
 export * from './types'
 

@@ -28,10 +28,39 @@ export interface ColumnInput {
   model: ServiceModel
 }
 
+/** The full value, structured ones as JSON — on hover and in the CSV. */
 export function cell(value: unknown): string {
   if (value === null || value === undefined) return ''
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
+}
+
+/** Fields that name a structured value — the first one filled stands for it. */
+const LABELS = ['name', 'title', 'label', 'fn', 'about', 'id', 'identifier']
+
+/**
+ * A value as a person reads it, for the cell. A collection lists its items;
+ * a literal (`{ value, lang }`, `{ value, datatype }`) is its value; another
+ * structure is its name, else its filled fields. The full value stays on hover.
+ */
+export function readable(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (Array.isArray(value)) return value.map(readable).filter((t) => t !== '').join(', ')
+  if (typeof value !== 'object') return String(value)
+  const o = value as Row
+  const fields = Object.keys(o).filter((k) => !k.includes('@'))
+  if ('value' in o && fields.every((k) => k === 'value' || k === 'lang' || k === 'language' || k === 'datatype')) {
+    return readable(o.value)
+  }
+  for (const k of LABELS) {
+    const t = readable(o[k])
+    if (t !== '') return t
+  }
+  return fields
+    .map((k) => [k, readable(o[k])])
+    .filter(([, t]) => t !== '')
+    .map(([k, t]) => `${k}: ${t}`)
+    .join('; ')
 }
 
 /** The rows' own keys, sampled — what a server sends without `$select`. */
@@ -61,7 +90,7 @@ function atPath(row: Row, path: string): unknown {
 export function columnsFor({ rows, type, select, expand, group, model }: ColumnInput): Column[] {
   const plain = (k: string, get: (r: Row) => unknown): Column => ({
     key: k,
-    text: (r) => cell(get(r)),
+    text: (r) => readable(get(r)),
     value: (r) => cell(get(r)),
   })
 

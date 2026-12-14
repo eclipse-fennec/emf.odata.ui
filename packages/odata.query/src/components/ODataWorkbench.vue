@@ -27,6 +27,11 @@ const props = defineProps<{
   lockService?: boolean
   /** The entity diagram of odata.diagram, if that bundle is loaded */
   diagram?: Component
+  /**
+   * A selector in the host's page — its top bar — where the open service's
+   * line goes instead of above the sets. The form for choosing one stays here.
+   */
+  serviceIn?: string
 }>()
 
 const emit = defineEmits<{
@@ -40,6 +45,8 @@ const NO_SERVICE = '<Service-URL>'
 const MAX_EXPORT_ROWS = 10_000
 
 const serviceInput = ref(props.serviceUrl ?? '')
+/** The service line is open for another service */
+const editingService = ref(false)
 const serviceRoot = ref<string | null>(null)
 const model = shallowRef<ServiceModel | null>(null)
 const loadingMetadata = ref(false)
@@ -139,6 +146,7 @@ async function loadService(initial?: QueryState) {
     model.value = await props.client.loadMetadata(root)
     serviceRoot.value = root
     serviceInput.value = root
+    editingService.value = false
     emit('update:serviceUrl', root)
     const wanted = initial && model.value.entitySets.some((s) => s.name === initial.entitySet) ? initial : null
     if (wanted) {
@@ -171,6 +179,7 @@ async function loadFile(event: Event) {
   try {
     model.value = props.client.parseMetadata(await file.text())
     offline.value = file.name
+    editingService.value = false
     if (props.diagram) view.value = 'model'
     serviceRoot.value = props.client.normalizeServiceRoot(serviceInput.value) || NO_SERVICE
   } catch (err) {
@@ -264,8 +273,23 @@ async function run() {
   offlineHint.value = false
   const ran = structuredClone(toRaw(query.value))
   pages.value = [{ url, offset: ran.skip }]
-  if (await fetchPage(url)) shownQuery.value = ran
+  if (await fetchPage(url)) {
+    shownQuery.value = ran
+    firstPageRows.value = result.value?.rows.length ?? 0
+  }
 }
+
+/**
+ * How long a page really is: what the first one brought, not what `$top`
+ * asked — a server that pages on its own cuts shorter.
+ */
+const firstPageRows = ref(0)
+const pageCount = computed(() => {
+  const c = result.value?.count ?? null
+  const start = pages.value[0]?.offset ?? 0
+  if (c === null || firstPageRows.value <= 0 || c < start) return null
+  return Math.max(1, Math.ceil((c - start) / firstPageRows.value))
+})
 
 /**
  * The page after `r`, which started at `start`. A server that pages on its
@@ -298,6 +322,17 @@ async function page(direction: 1 | -1) {
     const previous = pages.value[pages.value.length - 2]
     if (await fetchPage(previous.url)) pages.value.pop()
   }
+}
+
+/**
+ * Rows per page, where to start, whether to count — set at the result and
+ * run at once. `skip` is the row the page on screen starts at, so editing
+ * it after paging goes on from there.
+ */
+async function setPaging(change: Partial<Pick<QueryState, 'top' | 'skip' | 'count'>>) {
+  if (!query.value) return
+  Object.assign(query.value, change)
+  await run()
 }
 
 /* --------------------------------------------------------------- export */
@@ -356,6 +391,19 @@ const shownUrl = computed(() => {
 /** A placeholder root cannot be opened; the URL is for copying then. */
 const openable = computed(() => !!shownUrl.value && !shownUrl.value.startsWith(NO_SERVICE))
 
+/** `NorthwindModel.Product` → `Product`: the namespace says nothing within one service. */
+function shortName(qualified: string): string {
+  return qualified.slice(qualified.lastIndexOf('.') + 1)
+}
+
+/** How many entries the shown query has, when the service counted them. */
+const total = computed(() => {
+  const c = result.value?.count ?? null
+  return c !== null && result.value && c >= result.value.rows.length ? c : null
+})
+
+/** The URL is there on demand — the query's shape stands in the builder already. */
+const showUrl = ref(false)
 const copied = ref(false)
 async function copyUrl() {
   const url = shownUrl.value
@@ -386,7 +434,21 @@ onMounted(() => {
 
 <template>
   <div class="oq">
-    <form v-if="!lockService" class="oq-service" @submit.prevent="loadService()">
+    <!-- The service: a form until one is open, then a single line -->
+    <!-- In the host's bar it stands outside .oq: its own frame carries the tokens and the host's classes -->
+    <Teleport defer :to="serviceIn ?? 'body'" :disabled="!serviceIn">
+      <div
+        v-if="!lockService && model && !editingService"
+        :class="serviceIn ? ['oq', 'oq-service-host', $attrs.class] : undefined"
+        class="oq-service oq-service--open"
+      >
+        <span class="oq-muted">Dienst</span>
+        <code class="oq-service__root" :title="offline ? undefined : (serviceRoot ?? undefined)">{{ offline ?? serviceRoot }}</code>
+        <span class="oq-badge">OData {{ model.version }}</span>
+        <button type="button" class="oq-button oq-button--ghost oq-button--small" @click="editingService = true">Wechseln</button>
+      </div>
+    </Teleport>
+    <form v-if="!lockService && (!model || editingService)" class="oq-service" @submit.prevent="loadService()">
       <label class="oq-service__label" for="oq-service-url">OData-Dienst</label>
       <input
         id="oq-service-url"
@@ -403,6 +465,7 @@ onMounted(() => {
         Datei…
         <input type="file" accept=".xml,.edmx,.json,application/xml,application/json" @change="loadFile" />
       </label>
+      <button v-if="model" type="button" class="oq-button oq-button--ghost" @click="editingService = false">Abbrechen</button>
     </form>
 
     <div v-if="metadataError" class="oq-error" role="alert">
@@ -416,112 +479,150 @@ onMounted(() => {
 
     <div v-if="offline" class="oq-note-box">
       Modell aus <strong>{{ offline }}</strong>. Abfragen werden gebaut, nicht gesendet — „Öffnen“ zeigt sie in
-      einem neuen Tab.<template v-if="serviceRoot === NO_SERVICE"> Für eine echte URL oben die Service-URL eintragen und die Datei erneut laden.</template>
+      einem neuen Tab.<template v-if="serviceRoot === NO_SERVICE"> Für eine echte URL unter „Wechseln“ die Service-URL eintragen und die Datei erneut laden.</template>
     </div>
 
     <div v-if="model" class="oq-body">
-      <aside class="oq-sets">
+      <nav class="oq-sets" aria-label="Entity-Sets">
         <div class="oq-sets__head">
-          Entity-Sets <span class="oq-muted">({{ model.entitySets.length }})</span>
+          <span>Entity-Sets</span>
+          <span class="oq-muted">{{ model.entitySets.length }}</span>
         </div>
         <input
           v-if="model.entitySets.length > 8"
           v-model="setFilter"
           class="oq-input oq-sets__filter"
           type="search"
-          placeholder="Filtern…"
+          placeholder="Set suchen …"
+          aria-label="Set suchen"
         />
         <ul class="oq-sets__list">
           <li v-for="set in visibleSets" :key="set.name">
             <button
               class="oq-sets__item"
               :class="{ 'oq-sets__item--active': set.name === query?.entitySet }"
-              :title="set.entityType.name"
+              :aria-current="set.name === query?.entitySet ? 'true' : undefined"
+              :title="`${set.name} — ${set.entityType.name}`"
               @click="selectSet(set.name)"
             >
-              {{ set.name }}
+              <span class="oq-sets__name">{{ set.name }}</span>
+              <span v-if="shortName(set.entityType.name) !== set.name" class="oq-sets__type">{{ shortName(set.entityType.name) }}</span>
             </button>
           </li>
         </ul>
-        <p class="oq-muted oq-sets__version">OData {{ model.version }}</p>
-      </aside>
+      </nav>
 
-      <section v-if="diagram && view === 'model'" class="oq-main">
-        <div class="oq-toggle oq-views" role="group" aria-label="Ansicht">
-          <button class="oq-button" @click="view = 'query'">Abfrage</button>
-          <button class="oq-button oq-button--on">Modell</button>
+      <section class="oq-main">
+        <!-- What is open, and the two ways of looking at it -->
+        <div class="oq-head">
+          <div class="oq-head__title">
+            <template v-if="query && target">
+              <span class="oq-muted oq-head__eyebrow">{{ target.collection ? 'Entity-Set' : 'Eintrag' }}</span>
+              <h2>
+                {{ target.path }}
+                <span class="oq-head__meta">{{ shortName(target.type.name) }}<template v-if="total !== null"> · {{ total }} Einträge</template></span>
+              </h2>
+            </template>
+            <h2 v-else-if="view === 'model'">Modell</h2>
+          </div>
+          <div v-if="diagram" class="oq-tabs" role="tablist" aria-label="Ansicht">
+            <button role="tab" class="oq-tab" :class="{ 'oq-tab--on': view === 'query' }" :aria-selected="view === 'query'" @click="view = 'query'">
+              Abfrage
+            </button>
+            <button role="tab" class="oq-tab" :class="{ 'oq-tab--on': view === 'model' }" :aria-selected="view === 'model'" @click="view = 'model'">
+              Modell
+            </button>
+          </div>
         </div>
-        <component :is="diagram" :model="model" :focus="target?.type.name ?? null" @open="selectSet" />
+
+        <component v-if="diagram && view === 'model'" :is="diagram" :model="model" :focus="target?.type.name ?? null" @open="selectSet" />
+
+        <template v-else-if="query && target">
+          <nav v-if="trail.length > 0" class="oq-crumbs" aria-label="Weg über Verknüpfungen">
+            <template v-for="(c, i) in crumbs" :key="i">
+              <button v-if="i < crumbs.length - 1" class="oq-link" @click="back(i)">{{ c }}</button>
+              <strong v-else>{{ c }}</strong>
+              <span v-if="i < crumbs.length - 1" class="oq-muted"> › </span>
+            </template>
+          </nav>
+
+          <QueryBuilder
+            v-model="query"
+            :type="target.type"
+            :label="target.path"
+            :single="!target.collection"
+            :model="model"
+            :paths="paths"
+            :client="client"
+            :apply="applySupport"
+            :running="running"
+            @run="run()"
+          />
+
+          <!-- A query that cannot be built says so at once -->
+          <code v-if="built.error" class="oq-url__text oq-url__text--invalid">{{ built.error }}</code>
+
+          <div v-if="offlineHint" class="oq-note-box">
+            Ohne Service-URL wird nichts gesendet. Die Abfrage steht unter „URL“ zum Kopieren.
+            <code class="oq-url__text">{{ shownUrl }}</code>
+          </div>
+
+          <div v-if="runError" class="oq-error" role="alert">
+            <strong>HTTP {{ runError.status || '—' }}:</strong> {{ runError.message }}
+            <code v-if="runError.url" class="oq-error__url">{{ runError.url }}</code>
+          </div>
+
+          <ResultTable
+            v-if="result"
+            :result="result"
+            :type="target.type"
+            :single="!target.collection"
+            :select="(shownQuery ?? query).select"
+            :expand="(shownQuery ?? query).expand"
+            :group="(shownQuery ?? query).group"
+            :model="model"
+            :client="client"
+            :offset="offset"
+            :top="query.top"
+            :count="query.count"
+            :page-number="pages.length"
+            :page-count="pageCount"
+            :has-previous="pages.length > 1"
+            :has-next="nextPage !== null"
+            :running="running"
+            :exporting="exporting"
+            @page="page"
+            @paging="setPaging"
+            @follow="follow"
+            @export="exportCsv"
+          >
+            <template #tools>
+              <button
+                class="oq-button oq-button--small"
+                :class="{ 'oq-button--on': showUrl }"
+                :aria-expanded="showUrl"
+                :disabled="!shownUrl"
+                @click="showUrl = !showUrl"
+              >
+                URL {{ showUrl ? '▾' : '▸' }}
+              </button>
+            </template>
+            <template v-if="showUrl && shownUrl" #url>
+              <div class="oq-url">
+                <code class="oq-url__text">{{ shownUrl }}</code>
+                <button class="oq-button oq-button--small" @click="copyUrl()">{{ copied ? 'Kopiert' : 'Kopieren' }}</button>
+                <a v-if="openable" class="oq-button oq-button--small" :href="shownUrl" target="_blank" rel="noopener">Öffnen</a>
+              </div>
+            </template>
+          </ResultTable>
+        </template>
+
+        <p v-else-if="query && built.error" class="oq-error">{{ built.error }}</p>
+        <p v-else class="oq-muted oq-hint">
+          Links ein Entity-Set wählen<template v-if="diagram">
+            — oder <button class="oq-link" @click="view = 'model'">das Modell als Diagramm</button> ansehen</template>.
+        </p>
       </section>
-
-      <section v-else-if="query && target" class="oq-main">
-        <div v-if="diagram" class="oq-toggle oq-views" role="group" aria-label="Ansicht">
-          <button class="oq-button oq-button--on">Abfrage</button>
-          <button class="oq-button" @click="view = 'model'">Modell</button>
-        </div>
-        <nav v-if="trail.length > 0" class="oq-crumbs" aria-label="Weg über Verknüpfungen">
-          <template v-for="(c, i) in crumbs" :key="i">
-            <button v-if="i < crumbs.length - 1" class="oq-link" @click="back(i)">{{ c }}</button>
-            <strong v-else>{{ c }}</strong>
-            <span v-if="i < crumbs.length - 1" class="oq-muted"> › </span>
-          </template>
-        </nav>
-
-        <QueryBuilder
-          v-model="query"
-          :type="target.type"
-          :label="target.path"
-          :single="!target.collection"
-          :model="model"
-          :paths="paths"
-          :client="client"
-          :apply="applySupport"
-          :running="running"
-          @run="run()"
-        />
-
-        <div class="oq-url">
-          <code class="oq-url__text" :class="{ 'oq-url__text--invalid': built.error }">
-            {{ built.error ?? shownUrl }}
-          </code>
-          <button class="oq-button" :disabled="!shownUrl" @click="copyUrl()">{{ copied ? 'Kopiert' : 'Kopieren' }}</button>
-          <a v-if="openable" class="oq-button" :href="shownUrl!" target="_blank" rel="noopener">Öffnen</a>
-        </div>
-
-        <div v-if="offlineHint" class="oq-note-box">
-          Ohne Service-URL wird nichts gesendet. Die Abfrage steht oben zum Kopieren.
-        </div>
-
-        <div v-if="runError" class="oq-error" role="alert">
-          <strong>HTTP {{ runError.status || '—' }}:</strong> {{ runError.message }}
-        </div>
-
-        <ResultTable
-          v-if="result"
-          :result="result"
-          :type="target.type"
-          :single="!target.collection"
-          :select="(shownQuery ?? query).select"
-          :expand="(shownQuery ?? query).expand"
-          :group="(shownQuery ?? query).group"
-          :model="model"
-          :client="client"
-          :offset="offset"
-          :has-previous="pages.length > 1"
-          :has-next="nextPage !== null"
-          :running="running"
-          :exporting="exporting"
-          @page="page"
-          @follow="follow"
-          @export="exportCsv"
-        />
-      </section>
-
-      <p v-else-if="query && built.error" class="oq-main oq-error">{{ built.error }}</p>
-      <p v-else class="oq-main oq-muted oq-hint">
-        Links ein Entity-Set wählen<template v-if="diagram">
-          — oder <button class="oq-link" @click="view = 'model'">das Modell als Diagramm</button> ansehen</template>.
-      </p>
     </div>
   </div>
 </template>

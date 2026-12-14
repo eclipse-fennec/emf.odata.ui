@@ -1,0 +1,201 @@
+/*
+ * The workbench in XDP's look, switched on by the class `oq--xdp` — the XDP
+ * view and the standalone app set it, Gene does not. XDP's views share one
+ * vocabulary (.btn, .input, .list, .chip in its ui.tokens); this sheet
+ * restates it for the workbench's own classes. It uses XDP's tokens directly
+ * (--ground, --line-2, --accent-2, …): a host that sets the class provides them.
+ */
+
+.oq.oq--xdp {
+  font-size: 14px;
+  gap: 18px;
+}
+
+/* ---------- controls: .input and .btn ---------- */
+.oq--xdp .oq-input {
+  border: 1px solid var(--line-2);
+  background: var(--ground);
+  border-radius: 7px;
+  padding: 7px 11px;
+  font-size: 13.5px;
+  min-height: 36px;
+  color: var(--ink);
+}
+.oq--xdp .oq-input::placeholder { color: var(--muted); }
+.oq--xdp .oq-input:focus { outline: none; border-color: var(--accent); }
+.oq--xdp .oq-input option { background: var(--surface); color: var(--ink); }
+
+.oq--xdp .oq-button {
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  padding: 6px 13px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.oq--xdp .oq-button:hover:not(:disabled) { border-color: var(--muted); color: var(--ink); }
+.oq--xdp .oq-button:disabled { opacity: .4; cursor: not-allowed; }
+.oq--xdp .oq-button--icon { padding: 6px 10px; }
+/* the primary action is XDP's .btn.strong */
+.oq--xdp .oq-button--primary { background: var(--accent-2); border-color: transparent; color: var(--accent); font-weight: 500; }
+.oq--xdp .oq-button--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: transparent; color: var(--accent); filter: none;
+}
+
+.oq--xdp .oq-toggle .oq-button:first-child { border-radius: 7px 0 0 7px; }
+.oq--xdp .oq-toggle .oq-button:last-child { border-radius: 0 7px 7px 0; }
+.oq--xdp .oq-button--on { background: var(--accent-2); border-color: var(--accent-2); color: var(--accent); }
+
+/* ---------- chips: XDP's filter chip ---------- */
+.oq--xdp .oq-chips { gap: 6px; }
+.oq--xdp .oq-chip {
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  padding: 4px 12px;
+  border-radius: 20px;
+}
+.oq--xdp .oq-chip:hover { border-color: var(--muted); color: var(--ink); }
+.oq--xdp .oq-chip--on,
+.oq--xdp .oq-chip--on:hover { background: var(--accent-2); border-color: transparent; color: var(--accent); }
+
+/* ---------- messages ---------- */
+.oq--xdp .oq-error,
+.oq--xdp .oq-note-box {
+  border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: 10px; background: var(--surface); padding: 12px 16px; font-size: 13.5px;
+}
+.oq--xdp .oq-error { border-left-color: var(--crit); color: var(--crit); }
+.oq--xdp .oq-error strong { font-weight: 600; }
+.oq--xdp .oq-error__url { color: var(--muted); }
+
+/* ---------- service: a .field while choosing, then one quiet line ---------- */
+.oq--xdp .oq-service { gap: 8px; }
+.oq--xdp .oq-service__label { flex: 1 0 100%; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.oq--xdp .oq-service--open,
+.oq--xdp.oq-service--open { gap: 10px; font-size: 12.5px; }
+.oq--xdp .oq-service--open > .oq-muted,
+.oq--xdp.oq-service--open > .oq-muted { color: var(--muted); }
+.oq--xdp .oq-service__root { background: var(--sunken); color: var(--ink-2); border-radius: 7px; padding: 4px 10px; font-size: 12.5px; }
+.oq--xdp .oq-badge { background: var(--accent-2); color: var(--accent); border-radius: 20px; padding: 2px 9px; font-size: 12px; }
+.oq--xdp .oq-button--ghost { border-color: transparent; background: none; }
+.oq--xdp .oq-button--small { padding: 4px 10px; font-size: 12.5px; }
+
+/* ---------- body: the entity sets as a side list ---------- */
+.oq--xdp .oq-body { gap: 24px; }
+.oq--xdp .oq-main { gap: 16px; }
+
+.oq--xdp .oq-sets {
+  flex-basis: 15rem;
+  width: 15rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 8px 8px;
+  gap: 6px;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+}
+.oq--xdp .oq-sets__head { font-size: 12.5px; font-weight: 500; color: var(--muted); padding: 0 8px; }
+.oq--xdp .oq-sets__filter { min-height: 32px; padding: 5px 10px; font-size: 13px; margin: 0 2px 4px; }
+.oq--xdp .oq-sets__item { font-size: 13.5px; color: var(--ink-2); border-radius: 7px; padding: 6px 10px; }
+.oq--xdp .oq-sets__type { font-size: 12px; color: var(--muted); }
+.oq--xdp .oq-sets__item:hover { background: var(--sunken); color: var(--ink); }
+.oq--xdp .oq-sets__item--active,
+.oq--xdp .oq-sets__item--active:hover { background: var(--accent-2); color: var(--accent); font-weight: 500; }
+.oq--xdp .oq-sets__item--active .oq-sets__type { color: var(--accent); opacity: 0.75; font-weight: 400; }
+
+/* ---------- the open set's head, and the tabs as XDP's settings tabs ---------- */
+.oq--xdp .oq-head { gap: 16px; }
+.oq--xdp .oq-head__eyebrow { font-size: 12.5px; color: var(--muted); }
+.oq--xdp .oq-head__title h2 { font-size: 22px; letter-spacing: -.02em; }
+.oq--xdp .oq-head__meta { font-size: 14px; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+.oq--xdp .oq-tabs { gap: 6px; }
+.oq--xdp .oq-tab { font-size: 13px; color: var(--ink-2); padding: 6px 11px; border-radius: 8px; }
+.oq--xdp .oq-tab:hover { background: var(--sunken); color: var(--ink); }
+.oq--xdp .oq-tab--on,
+.oq--xdp .oq-tab--on:hover { background: var(--accent-2); color: var(--accent); font-weight: 500; }
+
+/* ---------- the query card ---------- */
+.oq--xdp .oq-builder {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; gap: 10px;
+}
+.oq--xdp .oq-line { gap: 12px; }
+.oq--xdp .oq-line__label { flex-basis: 96px; font-size: 12.5px; color: var(--muted); padding-top: 5px; }
+.oq--xdp .oq-chip--add { border-style: dashed; color: var(--muted); background: var(--surface); }
+.oq--xdp .oq-chip--add:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.oq--xdp .oq-chip__remove { color: inherit; font-size: 14px; line-height: 1; }
+.oq--xdp .oq-row { gap: 8px; }
+.oq--xdp .oq-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.oq--xdp .oq-note { font-size: 12.5px; }
+
+.oq--xdp .oq-crumbs { font-size: 12.5px; color: var(--ink-2); }
+.oq--xdp .oq-link { color: var(--accent); }
+
+/* ---------- the side panel: XDP's panel ---------- */
+.oq--xdp .oq-scrim { background: color-mix(in srgb, var(--ground) 55%, transparent); }
+.oq--xdp .oq-panel { width: min(440px, 100vw); background: var(--surface); border-left-color: var(--line); box-shadow: -12px 0 32px rgba(0, 0, 0, .14); }
+.oq--xdp .oq-panel__head { padding: 20px 24px 16px; border-bottom-color: var(--line); }
+.oq--xdp .oq-panel__title .oq-muted { font-size: 12.5px; color: var(--muted); }
+.oq--xdp .oq-panel__title h2 { font-size: 18px; letter-spacing: -.015em; }
+.oq--xdp .oq-panel__body { padding: 20px 24px; gap: 18px; }
+.oq--xdp .oq-panel__foot { padding: 16px 24px; border-top-color: var(--line); gap: 8px; }
+.oq--xdp .oq-block { border-color: var(--line); border-radius: 10px; padding: 14px; gap: 10px; }
+.oq--xdp .oq-stack > .oq-muted { font-size: 12.5px; color: var(--ink-2); }
+.oq--xdp .oq-pair { gap: 10px; }
+
+/* ---------- URL: XDP's read-only input ---------- */
+.oq--xdp .oq-url { gap: 8px; }
+.oq--xdp .oq-url__text {
+  background: var(--sunken); border: 1px solid transparent; border-radius: 7px;
+  padding: 7px 11px; font-size: 12.5px; color: var(--ink-2);
+}
+.oq--xdp .oq-url__text--invalid { color: var(--crit); }
+
+/* ---------- result: XDP's .list, its head carrying the paging ---------- */
+.oq--xdp .oq-result { background: var(--surface); border-color: var(--line); border-radius: 12px; }
+.oq--xdp .oq-result__meta { font-size: 13px; color: var(--ink-2); padding: 10px 16px; border-bottom-color: var(--line); gap: 12px; }
+.oq--xdp .oq-result > .oq-url { padding: 10px 16px; border-bottom-color: var(--line); }
+.oq--xdp .oq-result__range { gap: 16px; }
+.oq--xdp .oq-result__range strong { font-weight: 600; color: var(--ink); }
+.oq--xdp .oq-result__range label { font-size: 12.5px; color: var(--muted); gap: 7px; }
+.oq--xdp .oq-result__range .oq-input { min-height: 30px; padding: 4px 9px; font-size: 13px; width: 5.5rem; }
+.oq--xdp .oq-result__pager { gap: 8px; }
+.oq--xdp .oq-pager__text { font-size: 12.5px; color: var(--muted); }
+.oq--xdp .oq-table { font-size: 13px; }
+.oq--xdp .oq-table th {
+  background: var(--surface);
+  font-size: 12.5px; font-weight: 500; color: var(--muted);
+  padding: 11px 16px 9px; border-bottom: 1px solid var(--line);
+}
+.oq--xdp .oq-table td { padding: 9px 16px; border-bottom: 0; border-top: 1px solid var(--line); }
+.oq--xdp .oq-table tbody tr:first-child td { border-top: 0; }
+.oq--xdp .oq-table tbody tr:hover td { background: var(--sunken); }
+.oq--xdp .oq-table tbody tr:hover { background: none; }
+.oq--xdp .oq-table__nested > td { background: var(--sunken); padding-left: 24px; }
+.oq--xdp .oq-table--nested { border-radius: 10px; overflow: hidden; }
+.oq--xdp .oq-table--nested th { padding: 8px 12px 6px; }
+.oq--xdp .oq-table--nested td { padding: 7px 12px; }
+.oq--xdp .oq-nested__title { font-size: 12.5px; color: var(--ink-2); }
+
+.oq--xdp .oq-chart { padding: 18px 20px; }
+
+/* ---------- the model diagram (odata.diagram) in the same frame ---------- */
+.oq--xdp .oqd__select {
+  border: 1px solid var(--line-2); background: var(--ground); border-radius: 7px; padding: 6px 10px; color: var(--ink);
+}
+.oq--xdp .oqd__toggle button {
+  border: 1px solid var(--line-2); background: var(--surface); color: var(--ink-2); font-size: 13px; padding: 6px 13px;
+}
+.oq--xdp .oqd__toggle button:first-child { border-radius: 7px 0 0 7px; }
+.oq--xdp .oqd__toggle button:last-child { border-radius: 0 7px 7px 0; }
+.oq--xdp .oqd__toggle .oqd__on { background: var(--accent-2); border-color: var(--accent-2); color: var(--accent); }
+.oq--xdp .oqd__canvas { border-color: var(--line); border-radius: 12px; background: var(--ground); }
+
+@media (max-width: 720px) {
+  .oq--xdp .oq-sets { width: auto; }
+}

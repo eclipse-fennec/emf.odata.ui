@@ -77,7 +77,11 @@ bundled.
 
 **Theming.** The workbench takes its colours from the host: XDP's tokens
 (`--accent`, `--ink`, …), then PrimeVue's in Gene (`--p-primary-color`, …),
-then plain defaults. See `packages/odata.query/src/workbench.css`.
+then plain defaults. See `packages/odata.query/src/workbench.css`. With the
+class `oq--xdp` the workbench also takes XDP's controls — buttons, inputs,
+chips, cards, the list table (`packages/odata.query/src/xdp.css`). The XDP view
+and the standalone app set it; the app brings XDP's tokens and page frame
+itself (`app/src/app.css`), dark by default with a light switch.
 
 ## Develop
 

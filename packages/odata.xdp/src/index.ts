@@ -7,7 +7,7 @@
  * its bundles.
  */
 import type { ModuleContext } from '@eclipse-daanse/tsm'
-import { markRaw, type Component } from 'vue'
+import { defineComponent, h, markRaw, type Component } from 'vue'
 import type { ODataWorkbenchService } from '../../odata.query/src/types'
 
 /** `XdpView` from @xdp/contracts */
@@ -20,6 +20,7 @@ interface XdpView {
 }
 
 const XDP_VIEW = 'xdp.view'
+const TITLE = 'OData-Abfrage'
 
 /** A cylinder, in the stroke style of XDP's menu icons (content of <svg>). */
 const ICON =
@@ -27,15 +28,36 @@ const ICON =
 
 let view: XdpView | null = null
 
+/**
+ * An XDP view brings its own page head — h1 and .intro, styled by XDP's
+ * shared sheet; the shell only gives the frame. `oq--xdp` switches the
+ * workbench to XDP's controls (odata.query's xdp.css).
+ */
+function page(workbench: Component): Component {
+  return defineComponent({
+    name: 'ODataXdpView',
+    setup: () => () =>
+      h('section', { class: 'oq-xdp' }, [
+        h('h1', TITLE),
+        h('p', { class: 'intro' }, [
+          'Einen OData-Dienst über sein ',
+          h('code', '$metadata'),
+          ' öffnen, Abfragen zusammenstellen, Ergebnisse lesen und Verknüpfungen folgen.',
+        ]),
+        h(workbench, { class: 'oq--xdp' }),
+      ]),
+  })
+}
+
 export function activate(context: ModuleContext): void {
   const workbench = context.services.get<ODataWorkbenchService>('odata.workbench')
   if (!workbench) throw new Error('odata.xdp: the odata.workbench service is missing — is odata.query loaded?')
 
   view = {
-    title: 'OData-Abfrage',
+    title: TITLE,
     label: 'OData',
     icon: ICON,
-    component: markRaw(workbench.component),
+    component: markRaw(page(workbench.component)),
     wide: true,
   }
   context.services.register(XDP_VIEW, view, { properties: { view: 'odata', order: 60 } })

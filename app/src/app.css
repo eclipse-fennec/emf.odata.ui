@@ -1,18 +1,112 @@
-*, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f4f6f8; color: #1a1a2e; }
+/*
+ * XDP's tokens and page frame (xdp-control-plane-mockup, ui.tokens and the
+ * shell's frame.css), restated: the app is a host of its own and loads no
+ * XDP sheet. Dark is the default as in XDP; light is declared on the root.
+ */
+:root {
+  --ground:   #0B0F0E;
+  --surface:  #141918;
+  --sunken:   #1A201E;
+  --line:     #242C29;
+  --line-2:   #323B37;
 
-.bar {
-  display: flex; align-items: center; gap: 0.7rem;
-  padding: 0.75rem 1.5rem; background: #1e3a5f; color: #fff;
+  --ink:      #EAF0ED;
+  --ink-2:    #B2BDB7;
+  --muted:    #7D8983;
+
+  --accent:   #3DB3A4;
+  --accent-2: #14302C;
+
+  --crit:     #E0705C;
+
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  color-scheme: dark;
 }
-.bar__logo { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.bar__title { font-size: 1.1rem; margin: 0; }
-.bar__hint { font-size: 0.8rem; opacity: 0.7; }
 
-.page { max-width: 1400px; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
+:root[data-theme="light"] {
+  --ground:   #F6F7F6;
+  --surface:  #FFFFFF;
+  --sunken:   #F1F3F1;
+  --line:     #E4E8E5;
+  --line-2:   #D1D6D2;
 
-.boot-error { margin: 2rem; padding: 1rem; color: #b42318; white-space: pre-wrap; font-family: ui-monospace, monospace; }
+  --ink:      #161B19;
+  --ink-2:    #414A46;
+  --muted:    #79837E;
 
+  --accent:   #0E6E63;
+  --accent-2: #EBF3F1;
+
+  --crit:     #B14434;
+
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+/* One window high: the bar on top, the workbench fills the rest (oq--fill) */
+html, body, #app { height: 100%; }
+#app { display: flex; flex-direction: column; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- top bar ---------- */
+.top {
+  flex: none; display: flex; align-items: center; gap: 14px;
+  padding: 14px 32px; border-bottom: 1px solid var(--line); flex-wrap: wrap;
+}
+.top__logo {
+  width: 28px; height: 28px; padding: 5px; border-radius: 8px;
+  background: var(--accent-2); color: var(--accent);
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;
+}
+.top__brand { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.top__brand span { color: var(--muted); font-weight: 400; }
+.top__service { flex: 1 1 420px; min-width: 0; padding-left: 14px; border-left: 1px solid var(--line); }
+.top__service:empty { visibility: hidden; }
+.top__btn {
+  margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer;
+  width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center;
+}
+.top__btn:hover { background: var(--sunken); color: var(--ink); }
+.top__btn svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- page: the workbench, full width under the bar ---------- */
+.view { flex: 1; min-height: 0; padding: 20px 32px 24px; display: flex; flex-direction: column; }
+.view > .oq { flex: 1; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The page's own scrollbar (a phone, a long form) in the same thin look */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+@supports (-moz-appearance: none) {
+  html { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+.boot-error { margin: 2rem; padding: 1rem; color: var(--crit); white-space: pre-wrap; font-family: var(--mono); }
+
+@media (max-width: 1040px) {
+  .top, .view { padding-left: 24px; padding-right: 24px; }
+}
 @media (max-width: 720px) {
-  .bar, .page { padding-left: 1rem; padding-right: 1rem; }
+  /* A phone scrolls the page */
+  html, body, #app { height: auto; }
+  .view { padding-bottom: 48px; }
+  .top, .view { padding-left: 16px; padding-right: 16px; }
+  .top__service { flex-basis: 100%; padding-left: 0; border-left: 0; }
 }

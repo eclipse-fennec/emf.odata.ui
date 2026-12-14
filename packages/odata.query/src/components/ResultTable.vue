@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * One page of results as a table, with paging and export above it.
+ * One page of results as a table, with paging and export above it — and the
+ * query's `$top`, `$skip` and `$count`, which belong with the rows they shape.
  *
  * Each row offers its links: a click follows `Row(key)/Link`, the workbench
  * turns that into the next query. A row whose key the server left out —
@@ -31,6 +32,14 @@ const props = defineProps<{
   client: ODataClient
   /** Rows before this page */
   offset: number
+  /** `$top` of the query; `null` leaves the page size to the server */
+  top: number | null
+  /** `$count` of the query */
+  count: boolean
+  /** The page on screen, counted from the query's first */
+  pageNumber: number
+  /** How many pages there are, when the service counted the rows */
+  pageCount: number | null
   hasPrevious: boolean
   hasNext: boolean
   running: boolean
@@ -38,6 +47,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   page: [direction: 1 | -1]
+  paging: [change: { top?: number | null; skip?: number; count?: boolean }]
   follow: [row: Row, navigation: NavigationModel]
   export: [scope: 'page' | 'all']
 }>()
@@ -52,6 +62,19 @@ const columns = computed(() =>
     model: props.model,
   }),
 )
+
+/** Numbers sit right, the key is quieter — per column, from what the rows hold. */
+const columnClass = computed(() => {
+  const keys = new Set(props.group ? [] : props.type.key)
+  const rows = props.result.rows
+  return new Map(
+    columns.value.map((c) => {
+      const values = rows.map((r) => c.value(r)).filter((v) => v !== '')
+      const numeric = !c.entries && values.length > 0 && values.every((v) => Number.isFinite(Number(v)))
+      return [c.key, { 'oq-num': numeric, 'oq-dim': keys.has(c.key) }]
+    }),
+  )
+})
 
 /**
  * A grouping with something to measure can also be drawn: the grouped paths
@@ -107,6 +130,22 @@ function canFollow(row: Row): boolean {
   return props.single || props.client.keyPredicate(props.type, row) !== null
 }
 
+/** An emptied field hands over '' — for `$top` that is "as the server pages". */
+function setTop(event: Event) {
+  const v = (event.target as HTMLInputElement).value.trim()
+  const top = v === '' ? null : Math.max(0, Math.floor(Number(v)))
+  if (top === null || Number.isFinite(top)) emit('paging', { top })
+}
+function setSkip(event: Event) {
+  const skip = Math.max(0, Math.floor(Number((event.target as HTMLInputElement).value) || 0))
+  emit('paging', { skip })
+}
+
+/** A count that cannot be right — a server counting its page — names no page total. */
+const pagesKnown = computed(
+  () => props.pageCount !== null && props.pageNumber <= props.pageCount && (!props.hasNext || props.pageNumber < props.pageCount),
+)
+
 const from = computed(() => props.offset + 1)
 const to = computed(() => props.offset + props.result.rows.length)
 /** A count below the rows on screen is a server counting its page, not the total. */
@@ -116,29 +155,53 @@ const total = computed(() => (props.result.count !== null && props.result.count 
 <template>
   <div class="oq-result" :class="{ 'oq-result--busy': running }">
     <div class="oq-result__meta">
-      <span v-if="result.rows.length === 0">Keine Treffer.</span>
-      <span v-else>
-        Zeilen {{ from }}–{{ to }}<template v-if="total !== null"> von {{ total }}</template>
+      <span class="oq-result__range">
+        <span v-if="result.rows.length === 0">Keine Treffer.</span>
+        <strong v-else>
+          Zeilen {{ from }}–{{ to }}<template v-if="total !== null"> von {{ total }}</template>
+        </strong>
+        <template v-if="!single">
+          <label title="$top — leer: wie der Server seitenweise liefert">
+            je Seite
+            <input
+              class="oq-input oq-input--number"
+              type="number"
+              min="0"
+              placeholder="Server"
+              :value="top ?? ''"
+              :disabled="running"
+              @change="setTop"
+            />
+          </label>
+          <label title="$skip — so viele Zeilen werden übersprungen">
+            ab
+            <input class="oq-input oq-input--number" type="number" min="0" :value="offset" :disabled="running" @change="setSkip" />
+          </label>
+          <label class="oq-check" title="$count — die Gesamtzahl mitliefern">
+            <input type="checkbox" :checked="count" :disabled="running" @change="emit('paging', { count: !count })" />
+            Gesamtzahl
+          </label>
+        </template>
       </span>
       <span class="oq-result__pager">
         <span v-if="chartable && result.rows.length > 0" class="oq-toggle" role="group" aria-label="Ansicht">
-          <button class="oq-button" :class="{ 'oq-button--on': view === 'table' }" @click="view = 'table'">Tabelle</button>
-          <button class="oq-button" :class="{ 'oq-button--on': view === 'chart' }" @click="view = 'chart'">Diagramm</button>
+          <button class="oq-button oq-button--small" :class="{ 'oq-button--on': view === 'table' }" @click="view = 'table'">Tabelle</button>
+          <button class="oq-button oq-button--small" :class="{ 'oq-button--on': view === 'chart' }" @click="view = 'chart'">Diagramm</button>
         </span>
         <button
           v-if="nestedColumns.length > 0 && result.rows.length > 0 && view === 'table'"
-          class="oq-button"
+          class="oq-button oq-button--small"
           @click="toggleAll()"
         >
           {{ allOpen ? 'alle zuklappen' : 'alle aufklappen' }}
         </button>
         <template v-if="result.rows.length > 0">
-          <button class="oq-button" :disabled="exporting" title="Diese Seite als CSV" @click="emit('export', 'page')">
+          <button class="oq-button oq-button--small" :disabled="exporting" title="Diese Seite als CSV" @click="emit('export', 'page')">
             CSV
           </button>
           <button
             v-if="hasNext || hasPrevious"
-            class="oq-button"
+            class="oq-button oq-button--small"
             :disabled="exporting"
             title="Alle Seiten als CSV (höchstens 10 000 Zeilen)"
             @click="emit('export', 'all')"
@@ -146,12 +209,19 @@ const total = computed(() => (props.result.count !== null && props.result.count 
             {{ exporting ? 'Exportiert…' : 'CSV alle' }}
           </button>
         </template>
-        <button class="oq-button" :disabled="running || !hasPrevious" @click="emit('page', -1)">
-          ‹ Zurück
-        </button>
-        <button class="oq-button" :disabled="running || !hasNext" @click="emit('page', 1)">Weiter ›</button>
+        <slot name="tools" />
+        <span v-if="hasPrevious || hasNext" class="oq-pager">
+          <button class="oq-button oq-button--small" aria-label="Vorige Seite" :disabled="running || !hasPrevious" @click="emit('page', -1)">
+            ‹
+          </button>
+          <span class="oq-muted oq-pager__text">Seite {{ pageNumber }}<template v-if="pagesKnown"> von {{ pageCount }}</template></span>
+          <button class="oq-button oq-button--small" aria-label="Nächste Seite" :disabled="running || !hasNext" @click="emit('page', 1)">
+            ›
+          </button>
+        </span>
       </span>
     </div>
+    <slot name="url" />
     <GroupChart
       v-if="chartable && view === 'chart' && result.rows.length > 0"
       :rows="result.rows"
@@ -162,14 +232,14 @@ const total = computed(() => (props.result.count !== null && props.result.count 
       <table class="oq-table">
         <thead>
           <tr>
-            <th v-for="c in columns" :key="c.key">{{ c.key }}</th>
-            <th v-if="links.length > 0" class="oq-table__links">Verknüpft</th>
+            <th v-for="c in columns" :key="c.key" :class="{ 'oq-num': columnClass.get(c.key)?.['oq-num'] }">{{ c.key }}</th>
+            <th v-if="links.length > 0" class="oq-table__links">Weiter zu</th>
           </tr>
         </thead>
         <tbody>
           <template v-for="(row, i) in result.rows" :key="i">
             <tr>
-              <td v-for="c in columns" :key="c.key" :title="c.entries ? undefined : c.value(row)">
+              <td v-for="c in columns" :key="c.key" :class="columnClass.get(c.key)" :title="c.entries ? undefined : c.value(row)">
                 <button
                   v-if="c.entries && c.entries.of(row).length > 0"
                   class="oq-link"
