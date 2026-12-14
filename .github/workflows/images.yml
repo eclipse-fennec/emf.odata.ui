@@ -1,0 +1,126 @@
+# Baut das Image der OData Workbench und veröffentlicht es in der GitHub
+# Container Registry (ghcr.io) dieses Repositories.
+#
+# Reihenfolge: bauen -> starten -> prüfen, ob es ausliefert -> erst dann
+# pushen. So steht nie ein kaputtes Image in der Registry.
+# Tests und Typprüfung laufen im Image-Build (`npm test && npm run build`).
+#
+# Pull Requests bauen und prüfen, veröffentlichen aber nie.
+
+name: Container-Image
+
+on:
+  push:
+    branches: [snapshot, main]
+    tags: ['v*']
+    paths-ignore: ['**/*.md']
+  pull_request:
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  LOCAL: emf-odata-ui:ci
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write        # nötig, um nach ghcr.io zu pushen
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Der Registry-Namensraum muss klein geschrieben sein.
+      - name: Namen und Tags bestimmen
+        id: meta
+        run: |
+          echo "ns=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          # Ein Branch-Name darf Zeichen enthalten, die ein Tag nicht darf.
+          echo "ref=$(echo "${GITHUB_REF_NAME}" | tr '/' '-' | tr -cd '[:alnum:]._-')" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Bei ghcr.io anmelden
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image bauen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          tags: ${{ env.LOCAL }}
+          load: true
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Liefert der Container aus? Seite, Bundle-Repository mit CORS, SPA-Fallback.
+      - name: Container starten und prüfen
+        run: |
+          set -euo pipefail
+          docker run -d --name odata-ui -p 8080:80 "$LOCAL"
+
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 3 http://localhost:8080/ >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+
+          echo "--- Die App"
+          # grep -c statt -q: -q bricht die Pipe ab, curl endet dann mit Exit 23.
+          curl -fsS --max-time 5 http://localhost:8080/ | grep -c '<div id="app">' >/dev/null
+          echo "    index.html ausgeliefert"
+
+          echo "--- Das Bundle-Repository"
+          curl -fsS --max-time 5 http://localhost:8080/bundles/index.json | grep -c 'odata.query' >/dev/null
+          echo "    bundles/index.json nennt odata.query"
+          curl -fsS --max-time 5 -o /dev/null http://localhost:8080/bundles/odata.query/index.js
+          echo "    odata.query-Bundle ausgeliefert"
+          curl -fsS --max-time 5 -D - -o /dev/null http://localhost:8080/bundles/index.json \
+            | grep -ci '^access-control-allow-origin: \*' >/dev/null
+          echo "    CORS für andere Hosts (Gene, XDP) gesetzt"
+
+          echo "--- SPA-Fallback"
+          curl -fsS --max-time 5 'http://localhost:8080/irgendwo?service=x' | grep -c '<div id="app">' >/dev/null
+          echo "    unbekannte Pfade liefern index.html"
+
+      - name: Logs bei Fehlschlag
+        if: failure()
+        run: docker logs odata-ui --tail 50 || true
+
+      - name: Container stoppen
+        if: always()
+        run: docker rm -f odata-ui || true
+
+      # Nur geprüfte Images werden veröffentlicht. `latest` bleibt dem
+      # Standard-Branch vorbehalten.
+      - name: Image veröffentlichen
+        if: github.event_name != 'pull_request'
+        env:
+          NS: ${{ steps.meta.outputs.ns }}
+          SHA: ${{ steps.meta.outputs.sha }}
+          REF: ${{ steps.meta.outputs.ref }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          for tag in "$SHA" "$REF" "$VERSION"; do
+            docker tag "$LOCAL" "${NS}:${tag}"
+            docker push "${NS}:${tag}"
+          done
+          if [ "${GITHUB_REF_NAME}" = "${{ github.event.repository.default_branch }}" ]; then
+            docker tag "$LOCAL" "${NS}:latest"
+            docker push "${NS}:latest"
+          fi
+          echo "### Veröffentlichtes Image" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`${NS}:${SHA}\` (auch \`:${REF}\`, \`:${VERSION}\`)" >> "$GITHUB_STEP_SUMMARY"

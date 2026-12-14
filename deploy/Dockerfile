@@ -11,6 +11,7 @@ COPY package.json package-lock.json .npmrc ./
 COPY app/package.json app/
 COPY packages/odata.core/package.json packages/odata.core/
 COPY packages/odata.query/package.json packages/odata.query/
+COPY packages/odata.diagram/package.json packages/odata.diagram/
 COPY packages/odata.gene/package.json packages/odata.gene/
 COPY packages/odata.xdp/package.json packages/odata.xdp/
 RUN npm ci --no-audit --no-fund
